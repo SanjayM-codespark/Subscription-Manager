@@ -1,0 +1,10 @@
+# Deployment guide
+
+1. **Database.** Managed PostgreSQL (or a hardened server). TLS on, least-privilege app role, automated daily backups with point-in-time recovery, and a **tested restore** (restore to a scratch DB and run the test-suite smoke checks). Back up `UPLOAD_DIR` too (or move receipts to private object storage).
+2. **API.** Node 20+; `NODE_ENV=production`, `DATABASE_URL`, `APP_URL=https://app.example.com`, `CORS_ORIGINS=https://app.example.com`, SMTP and (optionally) FCM variables. Run `npm ci && npm run migrate` as a release step *before* starting the new version (migrations are advisory-locked, so parallel instances are safe; keep them backward compatible for rolling deploys). Start with `node backend/src/server.js` under a process manager. Behind a TLS-terminating proxy (`trust proxy` is set to 1) so secure cookies and rate-limit IPs are correct.
+3. **Worker.** Run `node worker/src/index.js` as a **separate persistent process** (systemd, PM2, a second container). It handles SIGTERM gracefully. Multiple workers are safe (`SKIP LOCKED`). Do not rely on the web process for reminders.
+4. **Frontend.** `npm run build`, serve `frontend/dist` from any static host. Prefer same-origin routing (`/api` → API) via the reverse proxy so the `SameSite=Lax` cookie works without CORS; the SPA needs a fallback to `index.html`.
+5. **HTTPS & headers.** HTTPS only; HSTS at the proxy. Helmet is enabled in the API; add a CSP at the proxy for the static site.
+6. **Monitoring.** Probe `GET /health`. Alert on: `/platform-admin/stats` → `health.overdueQueue > 0` for 15 min (worker down), rising `failed` notifications, 5xx rate. Logs are JSON (pino) with cookies/tokens redacted.
+7. **Operator account.** `npm run create-operator -w backend -- ops@example.com "Ops Person"` prints a one-time temporary password to the terminal (do not log it centrally); the operator must change it at first sign-in at `/platform/login`. Use `--reset` to issue a new one. Operator sessions last 8 hours.
+8. **Dependency hygiene.** `npm audit` in CI; update regularly.

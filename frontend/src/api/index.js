@@ -1,0 +1,122 @@
+import { http, opHttp, unwrap, unwrapPage } from './client.js';
+
+const clean = (params = {}) => Object.fromEntries(Object.entries(params).filter(([, v]) => v !== '' && v != null));
+const ws = (id) => `/workspaces/${id}`;
+
+export const auth = {
+  register: (b) => http.post('/auth/register', b).then(unwrap),
+  login: (b) => http.post('/auth/login', b).then(unwrap),
+  logout: () => http.post('/auth/logout').then(unwrap),
+  me: () => http.get('/auth/me').then(unwrap),
+  verifyEmail: (token) => http.post('/auth/verify-email', { token }).then(unwrap),
+  invitationPreview: (token) => http.get('/auth/invitation-preview', { params: { token } }).then(unwrap),
+  resendVerification: () => http.post('/auth/resend-verification').then(unwrap),
+  resendVerificationByEmail: (email) => http.post('/auth/resend-verification-email', { email }).then(unwrap),
+  forgot: (email) => http.post('/auth/forgot-password', { email }).then(unwrap),
+  reset: (token, password) => http.post('/auth/reset-password', { token, password }).then(unwrap),
+  changePassword: (b) => http.post('/auth/change-password', b).then(unwrap),
+  updateProfile: (b) => http.patch('/auth/profile', b).then(unwrap),
+  sessions: () => http.get('/auth/sessions').then(unwrap),
+  revokeSession: (id) => http.delete(`/auth/sessions/${id}`).then(unwrap),
+  deactivate: (password) => http.post('/auth/deactivate', { password }).then(unwrap),
+};
+
+export const workspaces = {
+  list: () => http.get('/workspaces').then(unwrap),
+  create: (b) => http.post('/workspaces', b).then(unwrap),
+  update: (id, b) => http.patch(ws(id), b).then(unwrap),
+  archive: (id) => http.delete(ws(id)).then(unwrap),
+  transfer: (id, userId) => http.post(`${ws(id)}/transfer-ownership`, { userId }).then(unwrap),
+  members: (id, p) => http.get(`${ws(id)}/members`, { params: clean(p) }).then(p ? unwrapPage : unwrap),
+  setRole: (id, userId, role) => http.patch(`${ws(id)}/members/${userId}`, { role }).then(unwrap),
+  removeMember: (id, userId) => http.delete(`${ws(id)}/members/${userId}`).then(unwrap),
+  leave: (id) => http.post(`${ws(id)}/leave`).then(unwrap),
+  invitations: (id, p) => http.get(`${ws(id)}/invitations`, { params: clean(p) }).then(p ? unwrapPage : unwrap),
+  invite: (id, b) => http.post(`${ws(id)}/invitations`, b).then(unwrap),
+  revokeInvite: (id, inv) => http.delete(`${ws(id)}/invitations/${inv}`).then(unwrap),
+  acceptInvite: (token) => http.post('/workspaces/invitations/accept', { token }).then(unwrap),
+  auditLogs: (id, p) => http.get(`${ws(id)}/audit-logs`, { params: clean(p) }).then(unwrapPage),
+};
+
+export const categories = {
+  list: (id, p) => http.get(`${ws(id)}/categories`, { params: clean(p) }).then(p ? unwrapPage : unwrap),
+  create: (id, b) => http.post(`${ws(id)}/categories`, b).then(unwrap),
+  update: (id, cid, b) => http.patch(`${ws(id)}/categories/${cid}`, b).then(unwrap),
+  remove: (id, cid) => http.delete(`${ws(id)}/categories/${cid}`).then(unwrap),
+};
+
+export const renewals = {
+  list: (id, p) => http.get(`${ws(id)}/renewals`, { params: clean(p) }).then(unwrapPage),
+  get: (id, rid) => http.get(`${ws(id)}/renewals/${rid}`).then(unwrap),
+  create: (id, b) => http.post(`${ws(id)}/renewals`, b).then(unwrap),
+  update: (id, rid, b) => http.patch(`${ws(id)}/renewals/${rid}`, b).then(unwrap),
+  cancel: (id, rid) => http.post(`${ws(id)}/renewals/${rid}/cancel`).then(unwrap),
+  archive: (id, rid) => http.post(`${ws(id)}/renewals/${rid}/archive`).then(unwrap),
+  complete: (id, rid, b) => http.post(`${ws(id)}/renewals/${rid}/complete`, b).then(unwrap),
+  periods: (id, rid) => http.get(`${ws(id)}/renewals/${rid}/periods`).then(unwrap),
+  payments: (id, rid) => http.get(`${ws(id)}/renewals/${rid}/payments`).then(unwrap),
+  recordPayment: (id, rid, b) => http.post(`${ws(id)}/renewals/${rid}/payments`, b).then(unwrap),
+  bulk: (id, b) => http.post(`${ws(id)}/renewals/bulk`, b).then(unwrap),
+};
+
+export const payments = {
+  list: (id, p) => http.get(`${ws(id)}/payments`, { params: clean(p) }).then((r) => ({ ...r.data.data, meta: r.data.meta })),
+  correct: (id, pid, b) => http.post(`${ws(id)}/payments/${pid}/correct`, b).then(unwrap),
+  uploadReceipt: (id, pid, file) => http.put(`${ws(id)}/payments/${pid}/receipt`, file, { headers: { 'Content-Type': file.type } }).then(unwrap),
+  receiptBlob: (id, pid) => http.get(`${ws(id)}/payments/${pid}/receipt`, { responseType: 'blob' }).then((r) => r.data),
+};
+
+export const reminders = {
+  rules: (id) => http.get(`${ws(id)}/reminder-rules`).then(unwrap),
+  saveRules: (id, b) => http.put(`${ws(id)}/reminder-rules`, b).then(unwrap),
+  prefs: (id) => http.get(`${ws(id)}/notification-preferences`).then(unwrap),
+  savePrefs: (id, b) => http.put(`${ws(id)}/notification-preferences`, b).then(unwrap),
+  test: (id) => http.post(`${ws(id)}/notifications/test`).then(unwrap),
+  deliveries: (id, p) => http.get(`${ws(id)}/notifications/deliveries`, { params: clean(p) }).then(unwrapPage),
+};
+
+export const notifications = {
+  list: (p) => http.get('/notifications', { params: clean(p) }).then((r) => ({ ...r.data.data, meta: r.data.meta })),
+  read: (id) => http.post(`/notifications/${id}/read`).then(unwrap),
+  readAll: () => http.post('/notifications/read-all').then(unwrap),
+};
+
+export const devices = {
+  list: (p) => http.get('/devices', { params: clean(p) }).then(p ? unwrapPage : unwrap),
+  register: (platform, token) => http.post('/devices', { platform, token }).then(unwrap),
+  remove: (id) => http.delete(`/devices/${id}`).then(unwrap),
+};
+
+export const reports = {
+  dashboard: (id) => http.get(`${ws(id)}/dashboard`).then(unwrap),
+  catalog: (id) => http.get(`${ws(id)}/reports`).then(unwrap),
+  run: (id, type, p) => http.get(`${ws(id)}/reports/${type}`, { params: clean(p) }).then(unwrap),
+  csv: (id, type, p) => http.get(`${ws(id)}/reports/${type}`, { params: clean({ ...p, format: 'csv' }), responseType: 'blob' }).then((r) => r.data),
+};
+
+export const operatorAuth = {
+  login: (creds) => opHttp.post('/auth/login', creds).then(unwrap),
+  me: () => opHttp.get('/auth/me').then(unwrap),
+  logout: () => opHttp.post('/auth/logout').then(unwrap),
+  changePassword: (body) => opHttp.post('/auth/change-password', body).then(unwrap),
+};
+
+export const publicContent = {
+  legal: (slug) => http.get(`/public/legal/${slug}`).then(unwrap),
+};
+
+export const platform = {
+  legalPages: () => opHttp.get('/legal').then(unwrap),
+  saveLegal: (slug, b) => opHttp.put(`/legal/${slug}`, b).then(unwrap),
+  stats: () => opHttp.get('/stats').then(unwrap),
+  users: (p) => opHttp.get('/users', { params: clean(p) }).then(unwrapPage),
+  setUserStatus: (id, status) => opHttp.patch(`/users/${id}/status`, { status }).then(unwrap),
+  workspaces: (p) => opHttp.get('/workspaces', { params: clean(p) }).then(unwrapPage),
+  setWorkspaceStatus: (id, status, reason) => opHttp.patch(`/workspaces/${id}/status`, { status, reason }).then(unwrap),
+  notifications: (p) => opHttp.get('/notifications', { params: clean(p) }).then(unwrapPage),
+  audit: (p) => opHttp.get('/audit', { params: clean(p) }).then(unwrapPage),
+  config: () => opHttp.get('/config').then(unwrap),
+  addCategory: (name) => opHttp.post('/config/categories', { name }).then(unwrap),
+  setCategoryActive: (id, isActive) => opHttp.patch(`/config/categories/${id}`, { isActive }).then(unwrap),
+  saveReminderDays: (days) => opHttp.put('/config/reminder-days', { days }).then(unwrap),
+};

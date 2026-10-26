@@ -1,0 +1,14 @@
+{
+  "name": "renewal-management",
+  "private": true,
+  "workspaces": ["backend", "worker", "frontend"],
+  "scripts": {
+    "migrate": "npm run migrate -w backend",
+    "seed": "npm run seed -w backend",
+    "dev:api": "npm run dev -w backend",
+    "dev:worker": "npm run dev -w worker",
+    "dev:web": "npm run dev -w frontend",
+    "test": "npm test -w backend",
+    "build": "npm run build -w frontend"
+  }
+}
