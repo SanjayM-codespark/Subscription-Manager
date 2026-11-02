@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { assertWithinLimit, usage } from '../../services/entitlements.js';
 import { z } from 'zod';
 import { query } from '../../config/db.js';
 import { validate } from '../../middleware/validate.js';
@@ -32,6 +33,7 @@ categoryRouter.get('/', workspaceAccess('renewal.read'), validate({ query: z.obj
 }));
 
 categoryRouter.post('/', workspaceAccess('categories.manage'), validate({ body }), asyncHandler(async (req, res) => {
+  assertWithinLimit(req.workspace.entitlements, 'maxCustomCategories', await usage.customCategories({ query }, req.workspace.id));
   const clash = await query(
     `SELECT 1 FROM categories WHERE lower(name) = lower($2) AND (workspace_id = $1 OR workspace_id IS NULL)`,
     [req.workspace.id, req.body.name],

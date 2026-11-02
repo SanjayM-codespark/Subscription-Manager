@@ -47,7 +47,7 @@ Permission column: **any** = any active member; roles listed are the minimum set
 | GET `/dashboard` | any |
 | GET `/reports/:type?format=json|csv&from&to&categoryId&status&assignedUserId&currency` | any; types: `upcoming expired history payments-monthly cost-by-category completions employee-assignments`(company only). CSV is formula-injection safe and audited |
 | GET `/audit-logs?action&page` | owner·admin |
-| GET/PUT `/reminder-rules` `{days[],channels?{email,push}}` | read any · write owner·admin (re-plans reminders) |
+| GET/PUT `/reminder-rules` `{days[],channels?{email,push},time?"HH:MM"}` (time of day in the workspace timezone, default 09:00) | read any · write owner·admin (re-plans reminders) |
 | GET/PUT `/notification-preferences` `{emailEnabled,pushEnabled}` | any (own) |
 | POST `/notifications/test` · GET `/notifications/deliveries` | any (own test) · owner·admin |
 

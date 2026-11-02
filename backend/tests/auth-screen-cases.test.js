@@ -5,19 +5,20 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { start, stop, apiBase, Client, newUser, newCompany, newOperator, outbox, uniq, pool, PASSWORD } from './helpers.js';
 
+import { registerPaid } from './billing-helpers.js';
 before(start);
 after(stop);
 
 const PHONE = '+91 98765 43210';
 const verifyAndLogin = async (email, password = PASSWORD) => {
   const c = new Client();
-  const mail = [...outbox].reverse().find((m) => m.to === email && m.subject === 'Verify your email');
+  const mail = [...outbox].reverse().find((m) => m.to === email && /^(Verify your email|Payment received)/.test(m.subject));
   await c.post('/auth/verify-email', { token: /token=([\w-]+)/.exec(mail.text)[1] });
   const l = await c.post('/auth/login', { email, password });
   c.csrf = l.data?.csrfToken;
   return { c, res: l };
 };
-const register = (c, over = {}) => c.post('/auth/register', { email: `t-${uniq()}@test.local`, password: PASSWORD, fullName: 'Case', phone: PHONE, ...over });
+const register = (c, over = {}) => registerPaid(c, { email: `t-${uniq()}@test.local`, password: PASSWORD, fullName: 'Case', phone: PHONE, ...over });
 
 test('1-3 required fields: both empty, email only missing, password only missing', async () => {
   const c = new Client();
@@ -154,7 +155,7 @@ test('14 HTML / JavaScript input is stored as text and never served as markup', 
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
   assert.ok(!(await res.text()).includes('<script>'), 'input is never echoed back into an error');
   // the verification mail escapes the name
-  const mail = [...outbox].reverse().find((m) => m.to === email && m.subject === 'Verify your email');
+  const mail = [...outbox].reverse().find((m) => m.to === email && /^(Verify your email|Payment received)/.test(m.subject));
   assert.ok(!mail.html.includes('<script>'), 'HTML mail escapes user text');
   assert.ok(mail.html.includes('&lt;script&gt;'));
 });

@@ -10,6 +10,8 @@ import { pageQuery, uuid } from '../../utils/schemas.js';
 import { likePattern, orderBy, pageRows } from '../../utils/pagination.js';
 import { audit } from '../../services/audit.js';
 import { legalDto } from '../public/routes.js';
+import { billingAdminRouter } from '../billing/admin.js';
+import { razorpayConfigRouter } from '../billing/razorpay-config.js';
 
 /**
  * Platform operator area. By design nothing here returns renewal, payment or receipt details:
@@ -19,6 +21,8 @@ import { legalDto } from '../public/routes.js';
 export const platformRouter = Router();
 platformRouter.use('/auth', operatorAuthRouter); // operator sign-in, own cookie and sessions
 platformRouter.use(requireOperator());
+platformRouter.use('/billing', billingAdminRouter);
+platformRouter.use('/config/razorpay', razorpayConfigRouter);
 
 const like = likePattern;
 /** Rows per status for the tab badges: { active, suspended, ..., all }. `where` is the search-only clause. */

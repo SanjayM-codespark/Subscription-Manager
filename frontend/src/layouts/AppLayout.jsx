@@ -1,18 +1,21 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext.jsx';
-import { notifications as notifApi, auth as authApi } from '../api/index.js';
+import { auth as authApi, workspaces as wsApi } from '../api/index.js';
+import { formatDate } from '../utils/format.js';
 import { Button, Spinner } from '../components/common/ui.jsx';
 import { Icon } from '../components/common/Icon.jsx';
 import { useToast } from '../components/common/Toast.jsx';
 import { useOperator } from '../features/platform-admin/OperatorContext.jsx';
-import { listenForegroundPush } from '../utils/webpush.js';
+import { startAlerts } from '../utils/browserAlerts.js';
+import { notifyNotificationsChanged } from '../utils/notificationEvents.js';
+import { Bell } from './Bell.jsx';
 import { CreateWorkspaceModal } from '../features/workspaces/CreateWorkspaceModal.jsx';
 
 const Mark = () => <span className="brand-mark" aria-hidden><Icon name="confirm" /></span>;
 
 export function Sidebar({ open, onNavigate }) {
-  const { workspace, can, user } = useAuth();
+  const { workspace, can } = useAuth();
   const company = workspace?.type === 'company';
   const link = (to, label, icon, end) => <NavLink to={to} end={end} onClick={onNavigate}><Icon name={icon} />{label}</NavLink>;
   return (
@@ -20,21 +23,48 @@ export function Sidebar({ open, onNavigate }) {
       <Link to="/app" className="brand"><Mark /> Renewal Manager</Link>
       <WorkspaceSwitcher />
       <nav className="nav">
-        {link('/app', 'Dashboard', 'dashboard', true)}
-        {link('/app/renewals', 'Renewals', 'renewals')}
-        {link('/app/payments', 'Payments', 'payments')}
-        {link('/app/reports', 'Reports', 'reports')}
-        {link('/app/notifications', 'Notifications', 'notifications')}
-        <div className="nav-label">Settings</div>
-        {link('/app/categories', 'Categories', 'categories')}
-        {link('/app/reminders', 'Reminders', 'reminders')}
-        {company && link('/app/team', 'Team', 'team')}
+        {company ? (
+          <>
+            <div className="nav-label">Business Management</div>
+            {link('/app', 'Dashboard', 'dashboard', true)}
+            {link('/app/business/clients', 'Clients', 'clients')}
+            {link('/app/business/services', 'Client Services', 'services')}
+            {link('/app/business/renewals', 'Renewals', 'renew')}
+            {link('/app/business/calendar', 'Renewal Calendar', 'calendar')}
+            {link('/app/business/payments', 'Payments', 'payments')}
+            {link('/app/business/notifications', 'Notifications', 'notifications')}
+            {link('/app/business/reports', 'Reports', 'reports')}
+            {link('/app/business/categories', 'Service Categories', 'categories')}
+            {link('/app/business/settings', 'Settings', 'settings')}
+            <div className="nav-label">Our own renewals</div>
+            {link('/app/renewals', 'Renewals', 'renewals')}
+            {link('/app/payments', 'Payments', 'receipt')}
+            {link('/app/reports', 'Reports', 'reports')}
+            {link('/app/notifications', 'My alerts', 'notifications-idle')}
+            <div className="nav-label">Settings</div>
+            {link('/app/categories', 'Categories', 'categories')}
+            {link('/app/reminders', 'Reminders', 'reminders')}
+            {link('/app/team', 'Team', 'team')}
+          </>
+        ) : (
+          <>
+            {link('/app', 'Dashboard', 'dashboard', true)}
+            {link('/app/renewals', 'Renewals', 'renewals')}
+            {link('/app/payments', 'Payments', 'payments')}
+            {link('/app/reports', 'Reports', 'reports')}
+            {link('/app/notifications', 'Notifications', 'notifications')}
+            <div className="nav-label">Settings</div>
+            {link('/app/categories', 'Categories', 'categories')}
+            {link('/app/reminders', 'Reminders', 'reminders')}
+          </>
+        )}
         {company && can('audit.read') && link('/app/audit', 'Audit history', 'audit')}
         {can('workspace.update') && link('/app/workspace', 'Workspace', 'settings')}
         <div className="nav-label">Account</div>
         {link('/app/profile', 'Profile', 'user')}
         {link('/app/security', 'Security', 'security')}
         {link('/app/devices', 'Devices & alerts', 'devices')}
+        {link('/app/subscription', 'Subscription', 'card')}
       </nav>
     </aside>
   );
@@ -60,19 +90,34 @@ function WorkspaceSwitcher() {
   );
 }
 
-function Bell() {
-  const [count, setCount] = useState(0);
-  const loc = useLocation();
+/** Says when the workspace's subscription limits what can be done, and who can fix it. */
+function PlanBanner() {
+  const { workspace } = useAuth();
+  const [e, setE] = useState(null);
+  const [tick, setTick] = useState(0);
   useEffect(() => {
+    const h = () => setTick((t) => t + 1);
+    window.addEventListener('rm:subscription', h);
+    return () => window.removeEventListener('rm:subscription', h);
+  }, []);
+  useEffect(() => {
+    if (!workspace) return undefined;
     let alive = true;
-    notifApi.list({ unread: 'true', pageSize: 1 }).then((r) => alive && setCount(r.unreadCount)).catch(() => {});
+    wsApi.entitlements(workspace.id).then((x) => alive && setE(x)).catch(() => {});
     return () => { alive = false; };
-  }, [loc.pathname]);
-  return (
-    <Link to="/app/notifications" className="bell btn btn-secondary btn-sm" aria-label={`Notifications${count ? `, ${count} unread` : ''}`}>
-      <Icon name={count > 0 ? 'notifications' : 'notifications-idle'} />{count > 0 && <span className="bell-count">{count > 99 ? '99+' : count}</span>}
-    </Link>
-  );
+  }, [workspace?.id, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!e) return null;
+  const fix = e.youArePayer ? <Link className="btn btn-sm btn-primary" to="/app/subscription">{e.mode === 'none' ? 'Choose a plan' : 'Renew subscription'}</Link> : <span>Ask the workspace owner to renew it.</span>;
+  if (e.mode === 'restricted' || e.mode === 'none') {
+    return <div className="banner banner-danger" role="alert"><span><Icon name="lock" />{e.mode === 'none' ? 'This workspace has no active subscription, so it is read-only.' : 'The subscription for this workspace has ended, so it is read-only. Your data is safe and reminders are paused.'}</span>{fix}</div>;
+  }
+  if (e.mode === 'grace') {
+    return <div className="banner" role="status"><span><Icon name="warning" />The subscription for this workspace ended on {formatDate(e.periodEnd)}. Full access continues until {formatDate(e.graceEndsAt)}.</span>{fix}</div>;
+  }
+  if (e.status === 'cancelled' && e.youArePayer) {
+    return <div className="banner banner-info" role="status"><span><Icon name="info" />Your subscription is cancelled and ends on {formatDate(e.periodEnd)}.</span><Link className="btn btn-sm btn-secondary" to="/app/subscription">Manage</Link></div>;
+  }
+  return null;
 }
 
 export function AppLayout() {
@@ -81,12 +126,11 @@ export function AppLayout() {
   const loc = useLocation();
   const toast = useToast();
   useEffect(() => setOpen(false), [loc.pathname]);
-  useEffect(() => {
-    let off = () => {};
-    let cancelled = false;
-    listenForegroundPush((m) => toast.success(`${m.title}: ${m.body}`)).then((u) => { if (cancelled) u(); else off = u; }).catch(() => {});
-    return () => { cancelled = true; off(); };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const navigate = useNavigate();
+  // reminders released for this browser are shown as system notifications (see utils/browserAlerts.js)
+  const [alertsOn, setAlertsOn] = useState(0);
+  useEffect(() => { const h = () => setAlertsOn((n) => n + 1); window.addEventListener('rm:alerts', h); return () => window.removeEventListener('rm:alerts', h); }, []);
+  useEffect(() => startAlerts(user.id, (a) => { toast.success(`${a.title}: ${a.body}`); notifyNotificationsChanged(); }, navigate), [user.id, alertsOn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) return <Spinner />;
 
@@ -96,6 +140,7 @@ export function AppLayout() {
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <div className="main">
         {workspace?.status === 'suspended' && <div className="banner" role="alert"><span><Icon name="warning" />This workspace is suspended. Contact the platform administrator.</span></div>}
+        <PlanBanner />
         <header className="topbar">
           <Button variant="secondary" size="sm" className="menu-btn" onClick={() => setOpen((o) => !o)} aria-label="Toggle menu" aria-expanded={open}><Icon name="menu" /></Button>
           <strong className="hide-sm">{workspace && <Icon name={workspace.type === 'personal' ? 'user' : 'company'} />} {workspace ? (workspace.type === 'personal' ? 'Personal workspace' : workspace.name) : ''}</strong>
@@ -125,6 +170,14 @@ export function PlatformLayout() {
           <NavLink to="/platform/users"><Icon name="team" />Users</NavLink>
           <NavLink to="/platform/companies"><Icon name="company" />Companies</NavLink>
           <NavLink to="/platform/notifications"><Icon name="send" />Notification delivery</NavLink>
+          <div className="nav-label">Subscriptions</div>
+          <NavLink to="/platform/billing" end><Icon name="card" />Overview</NavLink>
+          <NavLink to="/platform/billing/plans"><Icon name="plans" />Plans</NavLink>
+          <NavLink to="/platform/billing/subscriptions"><Icon name="team" />Subscriptions</NavLink>
+          <NavLink to="/platform/billing/transactions"><Icon name="receipt" />Transactions</NavLink>
+          <NavLink to="/platform/billing/webhooks"><Icon name="webhook" />Payment webhooks</NavLink>
+          <NavLink to="/platform/billing/settings"><Icon name="config" />Subscription settings</NavLink>
+          <div className="nav-label">Platform</div>
           {/* <NavLink to="/platform/audit">Audit events</NavLink> */}
           <NavLink to="/platform/legal"><Icon name="legal" />Legal pages</NavLink>
           <NavLink to="/platform/config"><Icon name="config" />System configuration</NavLink>

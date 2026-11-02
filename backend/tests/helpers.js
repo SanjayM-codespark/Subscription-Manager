@@ -1,6 +1,11 @@
 // Must set env before any app module is imported.
 process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL || 'postgres://postgres@localhost:5432/renewal_management_test';
+// fake credentials: the suite never reaches Razorpay (billing-helpers.js swaps the provider for an in-memory fake)
+process.env.SETTINGS_ENCRYPTION_KEY = 'unit-suite-encryption-key-not-secret';
+process.env.RAZORPAY_KEY_ID = 'rzp_test_unitsuite';
+process.env.RAZORPAY_KEY_SECRET = 'unit-suite-key-secret';
+process.env.RAZORPAY_WEBHOOK_SECRET = 'unit-suite-webhook-secret';
 
 const { migrate } = await import('../src/migrate.js');
 const { pool } = await import('../src/config/db.js');
@@ -70,17 +75,30 @@ export class Client {
 
 export const PASSWORD = 'correct-horse-battery';
 
-/** Registers, verifies and logs in a fresh user. Returns a ready client. */
-export async function newUser(label = 'u') {
+/** Gives a user a subscription without payment (the way existing accounts are kept working). */
+export async function grantSubscription(userId, planCode = 'business') {
+  await pool.query(
+    `INSERT INTO subscriptions(user_id, plan_id, status, billing_model) SELECT $1, id, 'active', 'complimentary' FROM subscription_plans WHERE code = $2
+       ON CONFLICT (user_id) DO UPDATE SET plan_id = EXCLUDED.plan_id, status = 'active', billing_model = 'complimentary', current_period_end = NULL`,
+    [userId, planCode],
+  );
+}
+
+/**
+ * A ready-to-use customer: verified account on a Business subscription (granted directly, as for pre-existing accounts)
+ * and a signed-in client. Public sign-up needs a paid plan, which billing.test.js covers through the real flow.
+ */
+export async function newUser(label = 'u', { plan = 'business' } = {}) {
+  const { createAccount, hashPassword } = await import('../src/modules/auth/service.js');
+  const { withTx } = await import('../src/config/db.js');
   const c = new Client();
   c.email = `${label}-${uniq()}@test.local`.toLowerCase();
-  const reg = await c.post('/auth/register', { email: c.email, password: PASSWORD, fullName: `Test ${label}`, phone: '+91 98765 43210' });
-  if (reg.status !== 201) throw new Error(`register failed ${JSON.stringify(reg.body)}`);
-  c.id = reg.data.user.id;
-  const mail = [...outbox].reverse().find((m) => m.to === c.email && m.subject === 'Verify your email');
-  const token = /token=([\w-]+)/.exec(mail.text)[1];
-  await c.post('/auth/verify-email', { token });
+  const hash = await hashPassword(PASSWORD);
+  const user = await withTx((db) => createAccount(db, { email: c.email, passwordHash: hash, fullName: `Test ${label}`, phone: '+91 98765 43210', emailVerified: true }));
+  c.id = user.id;
+  if (plan) await grantSubscription(user.id, plan);
   const login = await c.post('/auth/login', { email: c.email, password: PASSWORD });
+  if (login.status !== 200) throw new Error(`login failed ${JSON.stringify(login.body)}`);
   c.csrf = login.data.csrfToken;
   const list = await c.get('/workspaces');
   c.personalId = list.data.find((w) => w.type === 'personal').id;

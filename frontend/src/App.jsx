@@ -1,9 +1,16 @@
 import { Outlet, Route, Routes } from 'react-router-dom';
 import { AppLayout, PlatformLayout } from './layouts/AppLayout.jsx';
 import { RequireAccess, RequireAuth, RequireOperator } from './routes/guards.jsx';
-import { Landing, Privacy, Terms } from './pages/public.jsx';
-import { AcceptInvitationPage, ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage, VerifyEmailPage } from './features/auth/pages.jsx';
+import { Privacy, Terms } from './pages/public.jsx';
+import { Landing } from './pages/landing.jsx';
+import { AcceptInvitationPage, ForgotPasswordPage, LoginPage, ResetPasswordPage, VerifyEmailPage } from './features/auth/pages.jsx';
+import { CheckoutSuccessPage, RegisterPage } from './features/billing/SignUp.jsx';
+import { SubscriptionPage } from './features/billing/SubscriptionPage.jsx';
 import { DashboardPage } from './features/dashboard/DashboardPage.jsx';
+import { BusinessDashboard } from './features/clients/BusinessDashboard.jsx';
+import { ClientFormPage, ClientProfilePage, ClientsPage } from './features/clients/ClientsPages.jsx';
+import { ServiceDetailPage, ServiceFormPage, ServicesPage } from './features/clients/ServicesPages.jsx';
+import { BusinessNotificationsPage, BusinessPaymentsPage, BusinessReportsPage, BusinessSettingsPage, CalendarPage, ServiceCategoriesPage } from './features/clients/BusinessPages.jsx';
 import { RenewalListPage } from './features/renewals/RenewalListPage.jsx';
 import { RenewalFormPage } from './features/renewals/RenewalFormPage.jsx';
 import { RenewalDetailPage } from './features/renewals/RenewalDetailPage.jsx';
@@ -17,12 +24,19 @@ import { AuditPage, TeamPage, WorkspaceSettingsPage } from './features/workspace
 import { OperatorProvider } from './features/platform-admin/OperatorContext.jsx';
 import { OperatorLoginPage } from './features/platform-admin/OperatorLoginPage.jsx';
 import { PlatformLegal } from './features/platform-admin/PlatformLegal.jsx';
+import { BillingOverview, BillingPlans, PlanEditor, BillingSettings, BillingSubscriptions, BillingTransactions, BillingWebhooks, SubscriptionDetail, TransactionDetail } from './features/platform-admin/PlatformBilling.jsx';
 import { PlatformCompanies, PlatformConfig, PlatformDashboard, PlatformNotifications, PlatformUsers } from './features/platform-admin/PlatformPages.jsx';
 // import { PlatformAudit } from './features/platform-admin/PlatformPages.jsx'; // operator Audit events: disabled for now, re-enable together with its route and nav link
 import { EmptyState } from './components/common/ui.jsx';
 import { useAuth } from './features/auth/AuthContext.jsx';
 
 /** Remount page trees when the workspace changes so no stale data from the previous workspace can show. */
+/** Personal workspaces keep the personal dashboard; company workspaces open on the client renewal dashboard. */
+function Home() {
+  const { workspace } = useAuth();
+  return workspace?.type === 'company' ? <BusinessDashboard /> : <DashboardPage />;
+}
+
 function WorkspaceKeyed({ children }) {
   const { workspace } = useAuth();
   return <div key={workspace?.id}>{children}</div>;
@@ -34,6 +48,7 @@ export default function App() {
       <Route path="/" element={<Landing />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/checkout/success" element={<CheckoutSuccessPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -43,7 +58,25 @@ export default function App() {
 
       <Route path="/app" element={<RequireAuth><AppLayout /></RequireAuth>}>
         <Route element={<WorkspaceKeyedOutlet />}>
-          <Route index element={<DashboardPage />} />
+          <Route index element={<Home />} />
+          <Route path="business" element={<RequireAccess company><Outlet /></RequireAccess>}>
+            <Route index element={<BusinessDashboard />} />
+            <Route path="clients" element={<ClientsPage />} />
+            <Route path="clients/new" element={<RequireAccess permission="clients.write"><ClientFormPage /></RequireAccess>} />
+            <Route path="clients/:clientId" element={<ClientProfilePage />} />
+            <Route path="clients/:clientId/edit" element={<RequireAccess permission="clients.write"><ClientFormPage /></RequireAccess>} />
+            <Route path="services" element={<ServicesPage />} />
+            <Route path="services/new" element={<RequireAccess permission="clients.write"><ServiceFormPage /></RequireAccess>} />
+            <Route path="services/:serviceId" element={<ServiceDetailPage />} />
+            <Route path="services/:serviceId/edit" element={<RequireAccess permission="clients.write"><ServiceFormPage /></RequireAccess>} />
+            <Route path="renewals" element={<ServicesPage queue />} />
+            <Route path="calendar" element={<CalendarPage />} />
+            <Route path="payments" element={<BusinessPaymentsPage />} />
+            <Route path="notifications" element={<BusinessNotificationsPage />} />
+            <Route path="reports" element={<BusinessReportsPage />} />
+            <Route path="categories" element={<ServiceCategoriesPage />} />
+            <Route path="settings" element={<BusinessSettingsPage />} />
+          </Route>
           <Route path="renewals" element={<RenewalListPage />} />
           <Route path="renewals/new" element={<RequireAccess permission="renewal.write"><RenewalFormPage /></RequireAccess>} />
           <Route path="renewals/:renewalId" element={<RenewalDetailPage />} />
@@ -60,6 +93,7 @@ export default function App() {
         <Route path="profile" element={<ProfilePage />} />
         <Route path="security" element={<SecurityPage />} />
         <Route path="devices" element={<DevicesPage />} />
+        <Route path="subscription" element={<SubscriptionPage />} />
       </Route>
 
       <Route element={<OperatorShell />}>
@@ -71,6 +105,16 @@ export default function App() {
         <Route path="notifications" element={<PlatformNotifications />} />
         {/* Operator audit events are disabled for now. To re-enable: restore the PlatformAudit import, this route and the nav link in AppLayout.
         <Route path="audit" element={<PlatformAudit />} /> */}
+        <Route path="billing" element={<BillingOverview />} />
+        <Route path="billing/plans" element={<BillingPlans />} />
+        <Route path="billing/plans/new" element={<PlanEditor />} />
+        <Route path="billing/plans/:id" element={<PlanEditor />} />
+        <Route path="billing/subscriptions" element={<BillingSubscriptions />} />
+        <Route path="billing/subscriptions/:id" element={<SubscriptionDetail />} />
+        <Route path="billing/transactions" element={<BillingTransactions />} />
+        <Route path="billing/transactions/:id" element={<TransactionDetail />} />
+        <Route path="billing/webhooks" element={<BillingWebhooks />} />
+        <Route path="billing/settings" element={<BillingSettings />} />
         <Route path="legal" element={<PlatformLegal />} />
         <Route path="config" element={<PlatformConfig />} />
       </Route>

@@ -17,6 +17,10 @@ const MAP = {
   'reminders.manage': ['owner', 'admin'],
   'reports.read': ALL,
   'audit.read': ['owner', 'admin'],
+  // client-based renewal management (company workspaces only; the route also checks the workspace type)
+  'clients.read': ALL,
+  'clients.write': ['owner', 'admin', 'manager'],
+  'clients.manage': ['owner', 'admin'],
 };
 
 export const can = (role, permission) => !!MAP[permission]?.includes(role);

@@ -9,7 +9,7 @@ const register = vi.fn();
 vi.mock('../features/auth/AuthContext.jsx', () => ({ useAuth: () => ({ loading: false, user: null, login }) }));
 vi.mock('../api/index.js', () => ({ auth: { register: (...a) => register(...a), resendVerificationByEmail: vi.fn() } }));
 
-const { LoginPage, RegisterPage } = await import('../features/auth/pages.jsx');
+const { LoginPage, InviteRegisterPage } = await import('../features/auth/pages.jsx');
 
 const renderLogin = () => render(
   <MemoryRouter initialEntries={['/login']}>
@@ -232,7 +232,7 @@ describe('login: links and accessibility (cases 18, 24)', () => {
 });
 
 describe('register (the same rules apply)', () => {
-  const renderRegister = () => render(<MemoryRouter><RegisterPage /></MemoryRouter>);
+  const renderRegister = () => render(<MemoryRouter><InviteRegisterPage /></MemoryRouter>);
   it('1 empty form reports every required field', async () => {
     renderRegister();
     await userEvent.click(screen.getByRole('button', { name: 'Create account' }));

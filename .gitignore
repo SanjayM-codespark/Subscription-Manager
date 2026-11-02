@@ -1,6 +1,12 @@
 node_modules
 .env
+.env.*
+!.env.example
 dist
 coverage
 uploads
 *.log
+node_backend_upload.zip
+node_backend_update.zip
+Screenshot_*.png
+*.zip

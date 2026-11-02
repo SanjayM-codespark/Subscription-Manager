@@ -57,7 +57,7 @@ export function LoginPage() {
   };
   if (unverified) return <CheckEmail email={unverified} onBack={() => setUnverified(null)} signingIn />;
   return (
-    <AuthShell title="Sign in" footer={<>New here? <Link to="/register">Create an account</Link></>}>
+    <AuthShell title="Sign in" footer={<>New here? <a href="/#pricing">See plans and pricing</a></>}>
       <form className="stack" onSubmit={handleSubmit(submit)} noValidate>
         {serverError && <div className="form-error" role="alert">{serverError}</div>}
         <Field label="Email" type="email" autoComplete="email" error={errors.email?.message} {...register('email')} />
@@ -78,7 +78,8 @@ const registerSchema = z.object({
   accept: z.literal(true, { message: 'You must accept the terms' }),
 }).refine((d) => d.password === d.confirm, { path: ['confirm'], message: 'Passwords do not match' });
 
-export function RegisterPage() {
+/** Account creation for someone joining a company through an invitation: no plan of their own is needed. */
+export function InviteRegisterPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -107,7 +108,7 @@ export function RegisterPage() {
   };
   if (pending) return <CheckEmail email={pending} />;
   return (
-    <AuthShell title="Create your account" footer={<>Already registered? <Link to="/login" state={invite ? { from: back } : undefined}>Sign in</Link></>}>
+    <AuthShell title="Join your team" footer={<>Already registered? <Link to="/login" state={invite ? { from: back } : undefined}>Sign in</Link></>}>
       {invited && <p className="muted">Create your account to join <strong>{invited.workspaceName}</strong>. Use the email address the invitation was sent to.</p>}
       <form className="stack" onSubmit={handleSubmit(submit)} noValidate>
         {serverError && <div className="form-error" role="alert">{serverError}</div>}

@@ -4,6 +4,7 @@ import { start, stop, Client, outbox, pool, uniq, PASSWORD } from './helpers.js'
 import { addDays, todayIn } from '../src/utils/dates.js';
 import { dispatchDue } from '../src/services/dispatcher.js';
 
+import { registerPaid } from './billing-helpers.js';
 before(start);
 after(stop);
 
@@ -11,16 +12,15 @@ after(stop);
 //          -> record payment -> complete renewal -> view history
 test('end-to-end MVP flow', async () => {
   const today = todayIn('UTC');
-  const sent = { mail: [], push: [] };
+  const sent = { mail: [] };
   const providers = {
     sendMail: async (m) => { sent.mail.push(m); return { provider: 'mock' }; },
-    sendPush: async (p) => { sent.push.push(p); return { provider: 'fcm', messageId: 'mock-1' }; },
   };
 
   // 1. register + verify + login
   const u = new Client();
   const email = `e2e-${uniq()}@test.local`;
-  assert.equal((await u.post('/auth/register', { email, password: PASSWORD, fullName: 'E2E User', phone: '+91 98765 43210', timezone: 'UTC' })).status, 201);
+  assert.equal((await registerPaid(u, { email, password: PASSWORD, fullName: 'E2E User', phone: '+91 98765 43210', timezone: 'UTC', planCode: 'business' })).status, 201);
   const verify = outbox.findLast((m) => m.to === email);
   assert.match(verify.html, /<a href=/, 'HTML template');
   assert.ok(verify.text.includes('/verify-email?token='), 'plain-text fallback');
@@ -49,7 +49,8 @@ test('end-to-end MVP flow', async () => {
   const out = await dispatchDue(providers, 500);
   assert.ok(out.sent >= 3, JSON.stringify(out));
   assert.ok(sent.mail.some((m) => m.to === email && m.subject === 'Test notification'));
-  assert.ok(sent.push.some((p) => p.title === 'Test notification'));
+  const alerts = await u.get('/notifications/alerts?after=0');
+  assert.ok(alerts.data.items.some((a) => a.title === 'Test notification'), 'the browser alert is ready to be picked up');
   const inbox = await u.get('/notifications');
   assert.ok(inbox.data.items.some((n) => n.kind === 'test'));
 

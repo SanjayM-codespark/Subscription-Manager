@@ -1,6 +1,7 @@
 import { query } from '../../config/db.js';
 import { addDays, addMonths, todayIn } from '../../utils/dates.js';
 import { badRequest } from '../../utils/errors.js';
+import { BASIC_REPORTS } from '../../services/entitlements.js';
 
 const n = (v) => Number(v);
 
@@ -225,6 +226,7 @@ export function reportCatalog(ws) {
     .filter(([, d]) => !d.companyOnly || ws.type === 'company')
     .map(([type, d]) => ({
       type, title: d.title,
+      locked: !BASIC_REPORTS.has(type) && !ws.entitlements.features.advancedReports,
       filters: { dateRange: !d.noDateRange, category: true, currency: true, assignee: ws.type === 'company', status: d.statuses ?? null },
     }));
 }

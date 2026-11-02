@@ -66,3 +66,42 @@ export function downloadBlob(blob, filename) {
 
 /** Dedupes a { currency, amount } list into display chunks, one per currency. */
 export const moneyList = (list) => (list?.length ? list.map((m) => formatMoney(m.amount, m.currency)).join(' · ') : '—');
+
+/** An amount held as integer minor units (paise, cents ...) shown with its currency, e.g. 39900 INR -> "₹399.00". */
+export function formatMinor(minor, currency, exponent = 2) {
+  if (minor === null || minor === undefined) return '—';
+  try {
+    return new Intl.NumberFormat('en', { style: 'currency', currency, minimumFractionDigits: exponent, maximumFractionDigits: exponent }).format(Number(minor) / 10 ** exponent);
+  } catch {
+    return `${(Number(minor) / 10 ** exponent).toFixed(exponent)} ${currency ?? ''}`.trim();
+  }
+}
+
+export const intervalLabel = (i) => ({ month: 'per month', year: 'per year' }[i] ?? i);
+export const intervalAdj = (i) => ({ month: 'Monthly', year: 'Yearly' }[i] ?? i);
+
+export const SUB_TONE = { active: 'success', cancelled: 'warn', past_due: 'warn', expired: 'danger', pending: 'info', payment_failed: 'danger', trialing: 'info', none: 'neutral' };
+export const TX_TONE = { paid: 'success', failed: 'danger', created: 'info', pending: 'info', authorized: 'info', cancelled: 'neutral', refunded: 'warn', partially_refunded: 'warn' };
+export const statusText = (s) => String(s ?? '').replaceAll('_', ' ');
+
+// ---- client-based renewals
+export const SERVICE_STATUS = {
+  active: { label: 'Active', tone: 'success', icon: 'success' },
+  expiring_soon: { label: 'Expiring soon', tone: 'warn', icon: 'warning' },
+  expired: { label: 'Expired', tone: 'danger', icon: 'error' },
+  renewal_pending: { label: 'Renewal pending', tone: 'info', icon: 'deadline' },
+  renewed: { label: 'Renewed', tone: 'success', icon: 'renew' },
+  cancelled: { label: 'Cancelled', tone: 'neutral', icon: 'cancel' },
+};
+export const PERIODS = [['monthly', 'Monthly'], ['quarterly', 'Quarterly'], ['half_yearly', 'Half-yearly'], ['yearly', 'Yearly'], ['custom', 'Custom']];
+export const periodLabel = (p) => PERIODS.find(([k]) => k === p)?.[1] ?? p;
+export const CLIENT_METHODS = [['bank_transfer', 'Bank transfer'], ['upi', 'UPI'], ['cash', 'Cash'], ['cheque', 'Cheque'], ['other', 'Other']];
+export const clientMethodLabel = (m) => CLIENT_METHODS.find(([k]) => k === m)?.[1] ?? m;
+export const PAYMENT_STATUS = {
+  paid: { label: 'Paid', tone: 'success' }, partially_paid: { label: 'Partially paid', tone: 'warn' }, pending: { label: 'Pending', tone: 'info' },
+  failed: { label: 'Failed', tone: 'danger' }, refunded: { label: 'Refunded', tone: 'neutral' },
+};
+export const TERM_STATUS = { current: { label: 'Current', tone: 'info' }, renewed: { label: 'Renewed', tone: 'success' }, cancelled: { label: 'Cancelled', tone: 'neutral' } };
+export const NOTE_TONE = { sent: 'success', failed: 'danger', pending: 'info', processing: 'info', skipped: 'neutral', cancelled: 'neutral' };
+/** "30 days before expiry" for a reminder offset (negative = after expiry). */
+export const offsetLabel = (d) => (d === 0 ? 'On the expiry date' : d > 0 ? `${d} day${d === 1 ? '' : 's'} before expiry` : `${-d} day${d === -1 ? '' : 's'} after expiry`);

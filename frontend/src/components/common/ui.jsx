@@ -126,13 +126,17 @@ export const Field = forwardRef(function Field({ label, error, hint, as = 'input
 
 export function Modal({ title, onClose, children, footer, wide }) {
   const ref = useRef(null);
+  // Callers usually pass a new onClose function on every render. Keeping the latest one in a ref means the effect below
+  // runs only when the dialog opens and closes; otherwise it would pull focus back to the dialog after every keystroke.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     const prev = document.activeElement;
     ref.current?.focus();
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e) => { if (e.key === 'Escape') closeRef.current(); };
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('keydown', onKey); prev?.focus?.(); };
-  }, [onClose]);
+  }, []);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${wide ? 'modal-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>

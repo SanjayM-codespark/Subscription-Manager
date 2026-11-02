@@ -19,8 +19,6 @@
     "vitest": "^5.0.5"
   },
   "dependencies": {
-    "@firebase/app": "0.13.2",
-    "@firebase/messaging": "0.12.22",
     "@fontsource/montserrat": "^5.3.0",
     "@fortawesome/fontawesome-svg-core": "^7.3.1",
     "@fortawesome/free-regular-svg-icons": "^7.3.1",

@@ -15,3 +15,7 @@ export const money = z.union([z.number(), z.string()])
 export const currency = z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'Use a 3-letter currency code');
 
 export { pageQuery } from './pagination.js';
+
+export const email = z.string().trim().toLowerCase().email().max(254);
+export const password = z.string().min(10, 'Use at least 10 characters').max(128);
+export const phone = z.string().trim().regex(/^\+?[0-9][0-9 ()-]{5,18}[0-9]$/, 'Enter a valid phone number, for example +91 98765 43210');

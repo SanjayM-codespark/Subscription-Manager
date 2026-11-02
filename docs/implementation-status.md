@@ -25,7 +25,7 @@ Phases 1–9: foundation, schema, auth (Argon2id, server-side sessions, CSRF, lo
 - **PostgreSQL Row-Level Security is not enabled.** Isolation relies on the middleware, workspace-scoped queries, and composite FK/trigger constraints (all tested). RLS would be a worthwhile hardening step.
 - **No Redis/BullMQ** by design (Postgres queue).
 - **Platform "exceptional support access"** is intentionally not implemented; the operator cannot read tenant data. Operators are separate accounts (own credentials, cookie and sessions); the old `users.is_platform_admin` flag was removed in migration 003.
-- Browser push (service worker, token registration, foreground handler) is implemented; the server-to-Google leg is verified, on-screen display is not confirmed. React Native app is out of scope.
+- Browser alerts: Firebase was removed. The worker releases push-channel rows and the open app polls `/notifications/alerts` and shows them with the Notification API. Backend-tested; the on-screen notification in a real browser is not yet confirmed.
 - Hard-purge of archived workspaces/accounts is a documented manual procedure, not an endpoint.
 - Registration returns 409 for an existing email (account enumeration trade-off for usability); login and forgot-password do not leak.
 - A completion on a long-lapsed renewal opens the next period immediately after the old end date (it may already be in the past); the user can edit the dates.
@@ -37,6 +37,12 @@ Phases 1–9: foundation, schema, auth (Argon2id, server-side sessions, CSRF, lo
 
 ## Next steps
 1. Add a Playwright E2E suite to the repo (the one-off browser check script is not committed); test tablet width and Firefox/Safari.
-2. Confirm browser push display on a real device; test with a mobile app token.
+2. Confirm the browser alert appears on screen (Devices & alerts, then send a test notification).
 3. Add RLS as defence in depth; ESLint; CI with `npm audit`.
 4. Code-split routes (lazy-load dashboard/charts).
+
+## Subscriptions and Razorpay (added)
+
+- Implemented: plans, per-country prices, paid sign-up, Razorpay orders, signed checkout verification and webhooks, fixed-term lifecycle with grace period, backend entitlement limits, customer Subscription page, admin Plans / Countries / Country pricing / Subscriptions / Transactions / Webhooks / Settings. Details and limits: `docs/subscriptions.md`.
+- Verified with a fake Razorpay (118 backend tests, 100 frontend tests, 133 real-Chrome checks). **Not verified:** real Razorpay Checkout and webhook delivery, international payments, refunds started from the admin panel (not built), automatic recurring billing (not built).
+- Existing accounts received a complimentary Business subscription in migration 006.

@@ -35,6 +35,7 @@ export const workspaces = {
   invite: (id, b) => http.post(`${ws(id)}/invitations`, b).then(unwrap),
   revokeInvite: (id, inv) => http.delete(`${ws(id)}/invitations/${inv}`).then(unwrap),
   acceptInvite: (token) => http.post('/workspaces/invitations/accept', { token }).then(unwrap),
+  entitlements: (id) => http.get(`${ws(id)}/entitlements`).then(unwrap),
   auditLogs: (id, p) => http.get(`${ws(id)}/audit-logs`, { params: clean(p) }).then(unwrapPage),
 };
 
@@ -71,7 +72,7 @@ export const reminders = {
   saveRules: (id, b) => http.put(`${ws(id)}/reminder-rules`, b).then(unwrap),
   prefs: (id) => http.get(`${ws(id)}/notification-preferences`).then(unwrap),
   savePrefs: (id, b) => http.put(`${ws(id)}/notification-preferences`, b).then(unwrap),
-  test: (id) => http.post(`${ws(id)}/notifications/test`).then(unwrap),
+  test: (id, renewalId) => http.post(`${ws(id)}/notifications/test`, renewalId ? { renewalId } : {}).then(unwrap),
   deliveries: (id, p) => http.get(`${ws(id)}/notifications/deliveries`, { params: clean(p) }).then(unwrapPage),
 };
 
@@ -79,6 +80,7 @@ export const notifications = {
   list: (p) => http.get('/notifications', { params: clean(p) }).then((r) => ({ ...r.data.data, meta: r.data.meta })),
   read: (id) => http.post(`/notifications/${id}/read`).then(unwrap),
   readAll: () => http.post('/notifications/read-all').then(unwrap),
+  alerts: (after) => http.get('/notifications/alerts', { params: clean({ after }) }).then(unwrap),
 };
 
 export const devices = {
@@ -92,6 +94,87 @@ export const reports = {
   catalog: (id) => http.get(`${ws(id)}/reports`).then(unwrap),
   run: (id, type, p) => http.get(`${ws(id)}/reports/${type}`, { params: clean(p) }).then(unwrap),
   csv: (id, type, p) => http.get(`${ws(id)}/reports/${type}`, { params: clean({ ...p, format: 'csv' }), responseType: 'blob' }).then((r) => r.data),
+};
+
+/** Client-based renewal management (company workspaces): our clients, the services we sold them, and their renewals. */
+const page = (r) => ({ ...r.data.data, meta: r.data.meta });
+export const business = {
+  dashboard: (id, p) => http.get(`${ws(id)}/client-dashboard`, { params: clean(p) }).then(unwrap),
+  clients: {
+    list: (id, p) => http.get(`${ws(id)}/clients`, { params: clean(p) }).then(unwrapPage),
+    options: (id) => http.get(`${ws(id)}/clients/options`).then(unwrap),
+    get: (id, cid) => http.get(`${ws(id)}/clients/${cid}`).then(unwrap),
+    create: (id, b) => http.post(`${ws(id)}/clients`, b).then(unwrap),
+    update: (id, cid, b) => http.patch(`${ws(id)}/clients/${cid}`, b).then(unwrap),
+    contacts: (id, cid) => http.get(`${ws(id)}/clients/${cid}/contacts`).then(unwrap),
+    addContact: (id, cid, b) => http.post(`${ws(id)}/clients/${cid}/contacts`, b).then(unwrap),
+    updateContact: (id, cid, kid, b) => http.patch(`${ws(id)}/clients/${cid}/contacts/${kid}`, b).then(unwrap),
+    removeContact: (id, cid, kid) => http.delete(`${ws(id)}/clients/${cid}/contacts/${kid}`).then(unwrap),
+    savePrefs: (id, cid, b) => http.put(`${ws(id)}/clients/${cid}/notification-preferences`, b).then(unwrap),
+    activity: (id, cid, p) => http.get(`${ws(id)}/clients/${cid}/activity`, { params: clean(p) }).then(unwrapPage),
+  },
+  services: {
+    list: (id, p) => http.get(`${ws(id)}/client-services`, { params: clean(p) }).then(unwrapPage),
+    calendar: (id, month) => http.get(`${ws(id)}/client-services/calendar`, { params: { month } }).then(unwrap),
+    get: (id, sid) => http.get(`${ws(id)}/client-services/${sid}`).then(unwrap),
+    create: (id, b) => http.post(`${ws(id)}/client-services`, b).then(unwrap),
+    update: (id, sid, b) => http.patch(`${ws(id)}/client-services/${sid}`, b).then(unwrap),
+    cancel: (id, sid) => http.post(`${ws(id)}/client-services/${sid}/cancel`).then(unwrap),
+    reactivate: (id, sid) => http.post(`${ws(id)}/client-services/${sid}/reactivate`).then(unwrap),
+    setPending: (id, sid, pending) => http.post(`${ws(id)}/client-services/${sid}/renewal-pending`, { pending }).then(unwrap),
+    renew: (id, sid, b) => http.post(`${ws(id)}/client-services/${sid}/renew`, b).then(unwrap),
+    history: (id, sid) => http.get(`${ws(id)}/client-services/${sid}/history`).then(unwrap),
+    reference: (id, sid) => http.get(`${ws(id)}/client-services/${sid}/reference`).then(unwrap),
+    sendReminder: (id, sid, audience) => http.post(`${ws(id)}/client-services/${sid}/send-reminder`, { audience }).then(unwrap),
+  },
+  terms: {
+    list: (id, p) => http.get(`${ws(id)}/service-renewals`, { params: clean(p) }).then(unwrapPage),
+    pay: (id, tid, b) => http.post(`${ws(id)}/service-renewals/${tid}/payments`, b).then(unwrap),
+  },
+  payments: {
+    list: (id, p) => http.get(`${ws(id)}/renewal-payments`, { params: clean(p) }).then(page),
+    update: (id, pid, b) => http.patch(`${ws(id)}/renewal-payments/${pid}`, b).then(unwrap),
+  },
+  categories: {
+    list: (id, includeInactive) => http.get(`${ws(id)}/service-categories`, { params: includeInactive ? { includeInactive: 'true' } : {} }).then(unwrap),
+    create: (id, name) => http.post(`${ws(id)}/service-categories`, { name }).then(unwrap),
+    update: (id, cid, b) => http.patch(`${ws(id)}/service-categories/${cid}`, b).then(unwrap),
+    remove: (id, cid) => http.delete(`${ws(id)}/service-categories/${cid}`).then(unwrap),
+  },
+  notifications: {
+    list: (id, p) => http.get(`${ws(id)}/client-notifications`, { params: clean(p) }).then(unwrapPage),
+    retry: (id, nid) => http.post(`${ws(id)}/client-notifications/${nid}/retry`).then(unwrap),
+  },
+  settings: {
+    get: (id) => http.get(`${ws(id)}/client-settings`).then(unwrap),
+    save: (id, b) => http.put(`${ws(id)}/client-settings`, b).then(unwrap),
+  },
+  reports: {
+    catalog: (id) => http.get(`${ws(id)}/client-reports`).then(unwrap),
+    run: (id, type, p) => http.get(`${ws(id)}/client-reports/${type}`, { params: clean(p) }).then(unwrap),
+    csv: (id, type, p) => http.get(`${ws(id)}/client-reports/${type}`, { params: clean({ ...p, format: 'csv' }), responseType: 'blob' }).then((r) => r.data),
+  },
+};
+
+/** Pricing, sign-up checkout and the signed-in customer's subscription. Prices always come from the server. */
+export const billing = {
+  pricing: (country) => http.get('/public/pricing', { params: clean({ country }) }).then(unwrap),
+  markets: () => http.get('/public/markets').then(unwrap),
+  registerPending: (b) => http.post('/auth/register-pending', b).then(unwrap),
+  requote: (b) => http.post('/payments/requote', b).then(unwrap),
+  createOrder: (b) => http.post('/payments/create-order', b).then(unwrap),
+  verify: (b) => http.post('/payments/verify', b).then(unwrap),
+  status: (b) => http.post('/payments/status', b).then(unwrap),
+};
+
+export const subscription = {
+  me: () => http.get('/subscriptions/me').then(unwrap),
+  history: (p) => http.get('/subscriptions/me/history', { params: clean(p) }).then(unwrapPage),
+  payments: (p) => http.get('/payments/me', { params: clean(p) }).then(unwrapPage),
+  checkout: (b) => http.post('/subscriptions/me/checkout', b).then(unwrap),
+  verify: (b) => http.post('/subscriptions/me/verify', b).then(unwrap),
+  cancel: () => http.post('/subscriptions/me/cancel').then(unwrap),
+  resume: () => http.post('/subscriptions/me/resume').then(unwrap),
 };
 
 export const operatorAuth = {
@@ -119,4 +202,29 @@ export const platform = {
   addCategory: (name) => opHttp.post('/config/categories', { name }).then(unwrap),
   setCategoryActive: (id, isActive) => opHttp.patch(`/config/categories/${id}`, { isActive }).then(unwrap),
   saveReminderDays: (days) => opHttp.put('/config/reminder-days', { days }).then(unwrap),
+  razorpay: () => opHttp.get('/config/razorpay').then(unwrap),
+  saveRazorpay: (b) => opHttp.put('/config/razorpay', b).then(unwrap),
+  removeRazorpay: () => opHttp.delete('/config/razorpay').then(unwrap),
+  testRazorpay: () => opHttp.post('/config/razorpay/test').then(unwrap),
+};
+
+/** Platform admin: plans, country pricing, subscriptions, transactions, webhooks, settings. */
+export const platformBilling = {
+  overview: () => opHttp.get('/billing/overview').then(unwrap),
+  catalog: () => opHttp.get('/billing/catalog').then(unwrap),
+  plans: (p) => opHttp.get('/billing/plans', { params: clean(p) }).then(unwrapPage),
+  plan: (id) => opHttp.get(`/billing/plans/${id}`).then(unwrap),
+  countries: () => opHttp.get('/billing/countries').then(unwrap),
+  createPlan: (b) => opHttp.post('/billing/plans', b).then(unwrap),
+  updatePlan: (id, b) => opHttp.patch(`/billing/plans/${id}`, b).then(unwrap),
+  deletePlan: (id) => opHttp.delete(`/billing/plans/${id}`).then(unwrap),
+  subscriptions: (p) => opHttp.get('/billing/subscriptions', { params: clean(p) }).then(unwrapPage),
+  subscription: (id) => opHttp.get(`/billing/subscriptions/${id}`).then(unwrap),
+  transactions: (p) => opHttp.get('/billing/transactions', { params: clean(p) }).then(unwrapPage),
+  transaction: (id) => opHttp.get(`/billing/transactions/${id}`).then(unwrap),
+  exportTransactions: (p) => opHttp.get('/billing/transactions/export.csv', { params: clean(p), responseType: 'blob' }).then((r) => r.data),
+  webhooks: (p) => opHttp.get('/billing/webhooks', { params: clean(p) }).then(unwrapPage),
+  webhook: (id) => opHttp.get(`/billing/webhooks/${id}`).then(unwrap),
+  settings: () => opHttp.get('/billing/settings').then(unwrap),
+  saveSettings: (b) => opHttp.put('/billing/settings', b).then(unwrap),
 };

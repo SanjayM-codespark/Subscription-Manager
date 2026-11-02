@@ -1,8 +1,9 @@
 import { query, withTx } from '../../config/db.js';
+import { assertWithinLimit, usage, workspaceEntitlements } from '../../services/entitlements.js';
 import { badRequest, conflict, forbidden, notFound } from '../../utils/errors.js';
 import { nextPeriod, todayIn } from '../../utils/dates.js';
 import { audit } from '../../services/audit.js';
-import { cancelPending, enqueue, recipientsFor, scheduleForPeriod } from '../../services/reminders.js';
+import { cancelPending, dismissReminders, enqueue, recipientsFor, scheduleForPeriod } from '../../services/reminders.js';
 import { insertPayment } from '../payments/service.js';
 import { pageRows } from '../../utils/pagination.js';
 
@@ -54,6 +55,9 @@ async function assertCategory(db, workspaceId, categoryId) {
 
 export async function create(ws, user, d, ip) {
   return withTx(async (db) => {
+    // serialise creates per workspace so parallel requests cannot pass the plan limit together
+    await db.query('SELECT 1 FROM workspaces WHERE id = $1 FOR UPDATE', [ws.id]);
+    assertWithinLimit(await workspaceEntitlements(db, ws.id), 'maxActiveRenewals', await usage.activeRenewals(db, ws.id));
     await assertCategory(db, ws.id, d.categoryId);
     await assertMember(db, ws.id, d.assignedUserId, 'Assigned employee');
     await assertMember(db, ws.id, d.ownerUserId, 'Responsible user');
@@ -174,6 +178,7 @@ async function setLifecycle(ws, user, id, status, ip) {
       await db.query(`UPDATE renewal_periods SET status = 'cancelled' WHERE renewal_id = $1 AND status = 'current'`, [id]);
     }
     await cancelPending(db, { renewalId: id });
+    await dismissReminders(db, { renewalId: id });
     await audit(db, { workspaceId: ws.id, actorId: user.id, action: `renewal.${status}`, entityType: 'renewal', entityId: id, ip });
     return getOne(ws, id, db);
   });
@@ -202,6 +207,7 @@ export async function complete(ws, user, id, input, ip) {
       payment = await insertPayment(db, ws, user, { renewalId: id, periodId: cur.id, currency: cur.currency, ...input.payment });
     }
     await cancelPending(db, { periodId: cur.id });
+    await dismissReminders(db, { periodId: cur.id });
 
     const next = nextPeriod(cur.period_end, r.frequency, r.custom_interval_months);
     let nextId = null;

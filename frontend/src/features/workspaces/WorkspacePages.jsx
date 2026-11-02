@@ -11,6 +11,7 @@ import { Async, Badge, Button, Card, ConfirmDialog, EmptyState, Field, Modal, Pa
 import { DataTable } from '../../components/common/DataTable.jsx';
 import { useDebouncedValue, useListParams } from '../../hooks/useListParams.js';
 import { Icon } from '../../components/common/Icon.jsx';
+import { CurrencyField } from '../../components/common/CurrencyField.jsx';
 import { useToast } from '../../components/common/Toast.jsx';
 import { ROLES, formatDateTime, roleLabel } from '../../utils/format.js';
 
@@ -52,7 +53,7 @@ export function WorkspaceSettingsPage() {
           {serverError && <div className="form-error" role="alert">{serverError}</div>}
           <Field label="Name" error={errors.name?.message} {...register('name')} />
           <Field label="Timezone" as="select" hint="Expiry conditions and reminder times use this timezone." {...register('timezone')}>{timezones().map((t) => <option key={t}>{t}</option>)}</Field>
-          <Field label="Default currency" maxLength={3} error={errors.currency?.message} {...register('currency')} />
+          <CurrencyField label="Default currency" error={errors.currency?.message} {...register('currency')} />
           <Button type="submit" icon="save" loading={isSubmitting}>Save changes</Button>
         </form>
       </Card>

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { start, stop, newUser, newCompany, addMember, pool, outbox } from './helpers.js';
 import { addDays, todayIn } from '../src/utils/dates.js';
 import { dispatchDue, claimBatch, processOne, MAX_ATTEMPTS, recoverStale } from '../src/services/dispatcher.js';
-import { ProviderError } from '../src/services/push.js';
+import { ProviderError } from '../src/services/provider-error.js';
 
 before(start);
 after(stop);
@@ -12,12 +12,11 @@ const today = () => todayIn('UTC');
 const TOKEN = 'x'.repeat(40);
 
 /** Providers that record calls and can be told to fail. */
-function mocks({ mail, push } = {}) {
-  const calls = { mail: [], push: [] };
+function mocks({ mail } = {}) {
+  const calls = { mail: [] };
   return {
     calls,
     sendMail: async (m) => { calls.mail.push(m); if (mail) throw mail; return { provider: 'mock' }; },
-    sendPush: async (p) => { calls.push.push(p); if (push) throw push; return { provider: 'fcm', messageId: 'm1' }; },
   };
 }
 
@@ -53,8 +52,7 @@ test('due reminders are delivered over every channel with provider responses rec
   assert.equal(rows.length, 3);
   assert.ok(rows.every((n) => n.status === 'sent'), JSON.stringify(rows.map((n) => [n.channel, n.status, n.last_error])));
   assert.ok(p.calls.mail.some((m) => m.to === owner.email && /expires today/.test(m.subject)));
-  assert.ok(p.calls.push.some((x) => x.token === TOKEN + 'a'));
-  assert.equal(rows.find((n) => n.channel === 'push').provider_response.results[0].messageId, 'm1');
+  assert.deepEqual(rows.find((n) => n.channel === 'push').provider_response, { provider: 'browser', browsers: 1 });
   // inbox shows it; mark read
   const inbox = await owner.get('/notifications');
   assert.ok(inbox.data.items.some((n) => n.renewalId === r.id));
@@ -96,19 +94,18 @@ test('permanent provider error fails immediately without retry', async () => {
   assert.equal(email.attempts, 1);
 });
 
-test('invalid push tokens are deactivated; no devices => skipped', async () => {
+test('a removed browser gets no alert; a user with no registered browser is skipped', async () => {
   const { owner, r } = await dueRenewal();
-  const dev = await owner.post('/devices', { platform: 'ios', token: TOKEN + 'bad' });
-  await run(owner, mocks({ push: new ProviderError('not registered', { permanent: true, invalidToken: true }) }));
-  const d = (await pool.query('SELECT is_active FROM devices WHERE id = $1', [dev.data.id])).rows[0];
-  assert.equal(d.is_active, false);
+  const dev = await owner.post('/devices', { platform: 'web', token: TOKEN + 'gone' });
+  await owner.del(`/devices/${dev.data.id}`);
+  await run(owner, mocks());
   const push = (await pool.query(`SELECT * FROM notifications WHERE renewal_id=$1 AND channel='push' AND kind='reminder'`, [r.id])).rows[0];
-  assert.equal(push.status, 'sent'); // the attempt completed; the dead token was cleaned up
+  assert.equal(push.status, 'skipped');
   const none = await dueRenewal();
   await run(none.owner, mocks());
   const p2 = (await pool.query(`SELECT * FROM notifications WHERE renewal_id=$1 AND channel='push' AND kind='reminder'`, [none.r.id])).rows[0];
   assert.equal(p2.status, 'skipped');
-  assert.match(p2.last_error, /no active devices/);
+  assert.match(p2.last_error, /no browser registered/);
 });
 
 test('user and workspace preferences disable channels', async () => {
@@ -228,4 +225,129 @@ test('SECURITY: notifications and delivery logs are private', async () => {
   const dl = await a.owner.get(`${a.base}/notifications/deliveries`);
   assert.equal(dl.status, 200);
   assert.ok(dl.data.every((n) => n.workspaceId === a.wid));
+});
+
+// ------------------------------------------------------------------ browser alerts (no outside service)
+const alertsFor = async (user, after = 0) => (await user.get(`/notifications/alerts?after=${after}`)).data;
+
+test('browser alerts: a released reminder is offered once to the registered browser, then not again', async () => {
+  const { owner, r } = await dueRenewal();
+  await owner.post('/devices', { platform: 'web', token: TOKEN + 'alert1' });
+  const start = (await owner.get('/notifications/alerts')).data;
+  assert.deepEqual(start.items, [], 'no cursor yet: nothing replayed, only a starting cursor');
+  assert.ok(start.cursor > 0);
+  await run(owner, mocks());
+  const first = await alertsFor(owner, 0);
+  const mineAlert = first.items.find((a) => a.link === `/renewals/${r.id}`);
+  assert.ok(mineAlert, 'the reminder is returned');
+  assert.match(mineAlert.title, /expires today/);
+  const again = await alertsFor(owner, first.cursor);
+  assert.equal(again.items.length, 0, 'asking again from the new cursor returns nothing');
+  assert.equal((await owner.get('/notifications/alerts?after=abc')).status, 400);
+});
+
+test('browser alerts are private to the user they belong to', async () => {
+  const a = await dueRenewal();
+  const b = await dueRenewal();
+  await a.owner.post('/devices', { platform: 'web', token: TOKEN + 'privA' });
+  await b.owner.post('/devices', { platform: 'web', token: TOKEN + 'privB' });
+  await run(a.owner, mocks());
+  const forB = (await alertsFor(b.owner, 0)).items;
+  assert.ok(forB.every((x) => x.link === `/renewals/${b.r.id}`), 'only B\'s own reminders');
+  assert.equal((await new (a.owner.constructor)().get('/notifications/alerts?after=0')).status, 401);
+});
+
+test('a completed or cancelled renewal sends no reminder and leaves nothing to alert about', async () => {
+  // completed before the worker ran: pending reminders are cancelled and nothing is delivered
+  const done = await dueRenewal({ frequency: 'yearly' });
+  await done.owner.post('/devices', { platform: 'web', token: TOKEN + 'done1' });
+  assert.equal((await done.owner.post(`${done.base}/renewals/${done.r.id}/complete`, {})).status, 200);
+  const cancelledRows = (await pool.query(
+    `SELECT count(*)::int n FROM notifications WHERE renewal_id=$1 AND kind='reminder' AND status='pending' AND renewal_period_id = (SELECT id FROM renewal_periods WHERE renewal_id=$1 AND status='completed')`, [done.r.id])).rows[0].n;
+  assert.equal(cancelledRows, 0, 'reminders of the finished period are cancelled');
+  await run(done.owner, mocks());
+  assert.ok(!(await alertsFor(done.owner, 0)).items.some((x) => x.link === `/renewals/${done.r.id}` && /expires today/.test(x.title)), 'no alert for the completed period');
+
+  // reminder already delivered, then the renewal is completed: it is marked read and no longer offered as an alert
+  const late = await dueRenewal();
+  await late.owner.post('/devices', { platform: 'web', token: TOKEN + 'late1' });
+  await run(late.owner, mocks());
+  assert.ok((await alertsFor(late.owner, 0)).items.some((x) => x.link === `/renewals/${late.r.id}`), 'delivered before completion');
+  await late.owner.post(`${late.base}/renewals/${late.r.id}/complete`, {});
+  assert.ok(!(await alertsFor(late.owner, 0)).items.some((x) => x.link === `/renewals/${late.r.id}` && /expires today/.test(x.title)), 'completed: no longer offered');
+  const unread = (await pool.query(`SELECT count(*)::int n FROM notifications WHERE renewal_id=$1 AND kind='reminder' AND channel='in_app' AND read_at IS NULL AND renewal_period_id = (SELECT id FROM renewal_periods WHERE renewal_id=$1 AND status='completed')`, [late.r.id])).rows[0].n;
+  assert.equal(unread, 0, 'the delivered reminder is marked read');
+
+  // cancelled renewal behaves the same
+  const gone = await dueRenewal();
+  await gone.owner.post('/devices', { platform: 'web', token: TOKEN + 'gone2' });
+  await run(gone.owner, mocks());
+  await gone.owner.post(`${gone.base}/renewals/${gone.r.id}/cancel`, {});
+  assert.ok(!(await alertsFor(gone.owner, 0)).items.some((x) => x.link === `/renewals/${gone.r.id}`), 'cancelled: no longer offered');
+});
+
+test('the time of day reminders go out is set per workspace, in its own timezone, and defaults to 09:00', async () => {
+  const owner = await newUser('rtime');
+  const wid = await newCompany(owner);
+  const base = `/workspaces/${wid}`;
+  const rules = (await owner.get(`${base}/reminder-rules`)).data;
+  assert.deepEqual([rules.time, rules.timezone], ['09:00', 'UTC']);
+
+  const expiry = addDays(today(), 20);
+  const r = (await owner.post(`${base}/renewals`, { name: 'Timed', startDate: addDays(today(), -345), expiryDate: expiry, frequency: 'yearly', expectedCost: '1', currency: 'USD' })).data;
+  const at = async () => (await pool.query(`SELECT DISTINCT to_char(scheduled_for AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS t FROM notifications WHERE renewal_id = $1 AND kind = 'reminder' AND status = 'pending' ORDER BY 1`, [r.id])).rows.map((x) => x.t);
+
+  assert.deepEqual(await at(), [`${addDays(expiry, -7)} 09:00`, `${addDays(expiry, -1)} 09:00`, `${expiry} 09:00`].sort(), 'the old fixed hour is still the default');
+
+  // choosing a time re-plans every pending reminder at that time
+  const saved = await owner.put(`${base}/reminder-rules`, { days: [7, 1, 0], time: '17:45' });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal(saved.data.time, '17:45');
+  assert.deepEqual(await at(), [`${addDays(expiry, -7)} 17:45`, `${addDays(expiry, -1)} 17:45`, `${expiry} 17:45`].sort());
+  assert.equal((await owner.get(`${base}/reminder-rules`)).data.time, '17:45');
+
+  // the time is read in the workspace's timezone, not UTC
+  await pool.query(`UPDATE workspaces SET timezone = 'Asia/Kolkata' WHERE id = $1`, [wid]);
+  await owner.put(`${base}/reminder-rules`, { days: [7, 1, 0], time: '09:30' });
+  const ist = (await pool.query(`SELECT DISTINCT to_char(scheduled_for AT TIME ZONE 'Asia/Kolkata', 'HH24:MI') AS t FROM notifications WHERE renewal_id = $1 AND kind = 'reminder' AND status = 'pending'`, [r.id])).rows.map((x) => x.t);
+  assert.deepEqual(ist, ['09:30'], '09:30 means 09:30 in India');
+
+  // a day-of-expiry reminder whose time has already passed today goes out now, not tomorrow
+  const due = (await owner.post(`${base}/renewals`, { name: 'Due today', startDate: addDays(today(), -300), expiryDate: todayIn('Asia/Kolkata'), frequency: 'yearly', expectedCost: '1', currency: 'USD' })).data;
+  await owner.put(`${base}/reminder-rules`, { days: [0], time: '00:01' });
+  const first = (await pool.query(`SELECT scheduled_for <= now() + interval '5 seconds' AS due FROM notifications WHERE renewal_id = $1 AND kind = 'reminder' AND status = 'pending' AND channel = 'in_app'`, [due.id])).rows[0];
+  assert.equal(first.due, true);
+
+  // validation and permissions
+  for (const bad of ['9:00', '25:00', '12:60', 'noon', '']) assert.equal((await owner.put(`${base}/reminder-rules`, { days: [1], time: bad })).status, 400, JSON.stringify(bad));
+  const member = await newUser('rtm');
+  await addMember(owner, wid, member, 'member');
+  assert.equal((await member.put(`${base}/reminder-rules`, { days: [1], time: '10:00' })).status, 403);
+});
+
+test('a test message can be worded like a renewal\'s real reminder, repeatedly, without touching the real reminders', async () => {
+  const { owner, wid, base, r } = await dueRenewal({ name: 'Netflix - monthly' });
+  // the real reminders for today have been sent once
+  await run(owner, mocks());
+  const real = async () => (await pool.query(`SELECT count(*)::int n FROM notifications WHERE renewal_id = $1 AND kind = 'reminder' AND status = 'sent'`, [r.id])).rows[0].n;
+  const sentBefore = await real();
+  assert.ok(sentBefore >= 2, 'email and in-app went out (push needs a registered browser)');
+
+  for (let i = 0; i < 2; i++) assert.equal((await owner.post(`${base}/notifications/test`, { renewalId: r.id })).status, 201);
+  const tests = (await pool.query(`SELECT title, body, link, channel, renewal_id FROM notifications WHERE user_id = $1 AND kind = 'test' AND renewal_id = $2 AND channel = 'push'`, [owner.id, r.id])).rows;
+  assert.equal(tests.length, 2, 'every press queues a new test');
+  assert.match(tests[0].title, /^Test: Netflix - monthly expires today$/);
+  assert.match(tests[0].body, /test of the reminder, not a new reminder/);
+  assert.equal(tests[0].link, `/renewals/${r.id}`);
+
+  await run(owner, mocks());
+  assert.equal((await pool.query(`SELECT count(*)::int n FROM notifications WHERE user_id = $1 AND kind = 'test' AND renewal_id = $2 AND status = 'sent'`, [owner.id, r.id])).rows[0].n >= 4, true, 'the tests were delivered');
+  assert.equal(await real(), sentBefore, 'the real reminders are untouched and not sent again');
+
+  // only a renewal of this workspace can be used, and the id must be valid
+  const other = await dueRenewal();
+  assert.equal((await owner.post(`${base}/notifications/test`, { renewalId: other.r.id })).status, 404);
+  assert.equal((await owner.post(`${base}/notifications/test`, { renewalId: 'nope' })).status, 400);
+  assert.equal((await owner.post(`${base}/notifications/test`, {})).status, 201, 'the plain test still works');
+  void wid;
 });

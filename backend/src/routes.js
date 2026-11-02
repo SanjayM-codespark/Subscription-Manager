@@ -9,15 +9,21 @@ import { notificationRouter, deviceRouter, reminderRouter } from './modules/noti
 import { reportRouter } from './modules/reports/routes.js';
 import { publicRouter } from './modules/public/routes.js';
 import { platformRouter } from './modules/platform-admin/routes.js';
+import { clientRouter } from './modules/clients/routes.js';
+import { checkoutRouter, pricingRouter, subscriptionRouter } from './modules/billing/routes.js';
 
 export const apiRouter = Router();
 apiRouter.use(apiLimiter);
 
 apiRouter.use('/auth', authRouter);
 apiRouter.use('/public', publicRouter);
+apiRouter.use('/public', pricingRouter);
+apiRouter.use('/payments', checkoutRouter);
+apiRouter.use('/subscriptions', subscriptionRouter);
 apiRouter.use('/workspaces/:workspaceId/categories', categoryRouter);
 apiRouter.use('/workspaces/:workspaceId/renewals', renewalRouter);
 apiRouter.use('/workspaces/:workspaceId/payments', paymentRouter);
+apiRouter.use('/workspaces/:workspaceId', clientRouter);
 apiRouter.use('/workspaces/:workspaceId', reminderRouter);
 apiRouter.use('/workspaces/:workspaceId', reportRouter);
 apiRouter.use('/workspaces', workspaceRouter);

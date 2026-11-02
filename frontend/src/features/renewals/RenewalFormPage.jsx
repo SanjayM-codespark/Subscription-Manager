@@ -7,8 +7,9 @@ import { categories as catApi, renewals as api, workspaces as wsApi } from '../.
 import { apiError } from '../../api/client.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
-import { Async, Button, Card, Field, PageHeader } from '../../components/common/ui.jsx';
+import { Async, Button, Card, Field, PageHeader, Spinner } from '../../components/common/ui.jsx';
 import { useToast } from '../../components/common/Toast.jsx';
+import { CurrencyField } from '../../components/common/CurrencyField.jsx';
 import { FREQUENCIES, todayISO } from '../../utils/format.js';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a date');
@@ -89,6 +90,9 @@ export function RenewalForm({ initial }) {
   const frequency = watch('frequency');
   useEffect(() => { window.scrollTo?.(0, 0); }, []);
 
+  // the drop-downs must have their options before the saved values are applied, or they fall back to the first option
+  if (cats.loading || members.loading) return <Spinner />;
+
   const submit = async (values) => {
     setServerError('');
     try {
@@ -129,7 +133,7 @@ export function RenewalForm({ initial }) {
           </Field>
           {frequency === 'custom' && <Field label="Interval (months)" type="number" min="1" error={errors.customIntervalMonths?.message} {...register('customIntervalMonths')} />}
           <Field label="Expected cost" inputMode="decimal" required error={errors.expectedCost?.message} {...register('expectedCost')} />
-          <Field label="Currency" maxLength={3} error={errors.currency?.message} {...register('currency')} />
+          <CurrencyField label="Currency" current={initial?.currency} error={errors.currency?.message} {...register('currency')} />
         </div>
       </Card>
       {company && (

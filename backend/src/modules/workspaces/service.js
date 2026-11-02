@@ -1,4 +1,5 @@
 import { query, withTx } from '../../config/db.js';
+import { assertFeature, assertWithinLimit, usage, userEntitlements, workspaceEntitlements } from '../../services/entitlements.js';
 import { randomToken, sha256 } from '../../utils/crypto.js';
 import { badRequest, conflict, forbidden, notFound } from '../../utils/errors.js';
 import { rank } from '../../utils/permissions.js';
@@ -14,6 +15,23 @@ const wsDto = (r) => ({
   status: r.status, profile: r.profile, role: r.role, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
+/** Plan, access mode, limits and current usage for one workspace (as the owner's subscription defines them). */
+export async function entitlementSummary(workspace, userId) {
+  const ent = workspace.entitlements;
+  const db = { query };
+  const used = {
+    maxActiveRenewals: await usage.activeRenewals(db, workspace.id),
+    maxCustomCategories: await usage.customCategories(db, workspace.id),
+    ...(workspace.type === 'company' ? { maxMembers: await usage.activeMembers(db, workspace.id) } : {}),
+    maxCompanies: await usage.ownedCompanies(db, ent.payerUserId),
+  };
+  return {
+    plan: ent.plan, mode: ent.access.mode, status: ent.access.status, periodEnd: ent.access.periodEnd, graceEndsAt: ent.access.graceEndsAt,
+    writable: ent.writable, limits: ent.limits, features: ent.features, usage: used,
+    youArePayer: ent.payerUserId === userId,
+  };
+}
+
 export async function listMine(userId) {
   const { rows } = await query(
     `SELECT w.*, m.role FROM workspaces w JOIN workspace_members m ON m.workspace_id = w.id
@@ -27,6 +45,11 @@ export async function listMine(userId) {
 export async function createCompany(user, { name, timezone, currency, profile }, ip) {
   if (!user.emailVerified) throw forbidden('Verify your email before creating a company workspace');
   return withTx(async (db) => {
+    // one company at a time per user, so two parallel requests cannot both slip under the limit
+    await db.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [user.id]);
+    const ent = await userEntitlements(db, user.id);
+    assertFeature(ent, 'companyWorkspaces');
+    assertWithinLimit(ent, 'maxCompanies', await usage.ownedCompanies(db, user.id));
     const ws = (await db.query(
       `INSERT INTO workspaces(name, type, timezone, default_currency, profile, created_by)
        VALUES ($1,'company',$2,$3,$4,$5) RETURNING *`,
@@ -152,6 +175,8 @@ export async function createInvitation(workspace, actor, { email, role }, ip) {
         WHERE workspace_id = $1 AND email = $2 AND accepted_at IS NULL AND revoked_at IS NULL`,
       [workspace.id, email],
     );
+    await db.query('SELECT 1 FROM workspaces WHERE id = $1 FOR UPDATE', [workspace.id]);
+    assertWithinLimit(await workspaceEntitlements(db, workspace.id), 'maxMembers', await usage.members(db, workspace.id));
     const row = (await db.query(
       `INSERT INTO workspace_invitations(workspace_id, email, role, token_hash, invited_by, expires_at)
        VALUES ($1,$2,$3,$4,$5, now() + make_interval(days => $6)) RETURNING id, email, role, expires_at`,
@@ -213,6 +238,9 @@ export async function acceptInvitation(user, token, ip) {
       throw badRequest('This invitation is invalid or has expired');
     }
     if (inv.email.toLowerCase() !== user.email.toLowerCase()) throw forbidden('This invitation was sent to a different email address');
+    await db.query('SELECT 1 FROM workspaces WHERE id = $1 FOR UPDATE', [inv.workspace_id]);
+    const already = (await db.query(`SELECT 1 FROM workspace_members WHERE workspace_id = $1 AND user_id = $2 AND status = 'active'`, [inv.workspace_id, user.id])).rowCount;
+    if (!already) assertWithinLimit(await workspaceEntitlements(db, inv.workspace_id), 'maxMembers', await usage.activeMembers(db, inv.workspace_id));
     await db.query(
       `INSERT INTO workspace_members(workspace_id, user_id, role) VALUES ($1,$2,$3)
        ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = EXCLUDED.role, status = 'active'`,

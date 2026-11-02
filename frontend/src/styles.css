@@ -244,3 +244,87 @@ th[aria-sort] { color: var(--primary); }
 
 .filter-actions { align-self: end; display: flex; gap: .5rem; }
 
+
+/* ==== Pricing, checkout and subscription ==== */
+.pricing { max-width: 1100px; margin: 3rem auto 2rem; padding: 0 1.5rem; scroll-margin-top: 1rem; }
+.pricing h2 { font-size: var(--fs-xl); text-align: center; }
+.pricing-sub { text-align: center; max-width: 60ch; margin: .5rem auto 1.25rem; }
+.pricing-controls { display: flex; flex-wrap: wrap; align-items: end; justify-content: center; gap: 1rem; margin-bottom: 1.25rem; }
+.pricing-controls .field { min-width: 240px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.seg button { border: 0; background: transparent; color: var(--text); font: inherit; font-weight: var(--fw-semibold); padding: .55rem 1.1rem; min-height: var(--control-h); cursor: pointer; }
+.seg button.is-active { background: var(--primary); color: #fff; }
+.plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; align-items: stretch; }
+.plan-card { position: relative; display: flex; flex-direction: column; gap: .75rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 1.5rem; box-shadow: var(--shadow); }
+.plan-card.is-recommended { border: 2px solid var(--primary); }
+.plan-card .badge { align-self: flex-start; }
+.plan-desc { margin: 0; min-height: 2.6em; }
+.plan-price { display: grid; gap: .25rem; }
+.plan-amount { font-size: var(--fs-metric); font-weight: var(--fw-bold); line-height: 1.1; }
+.plan-unit { font-size: var(--fs-sm); }
+.plan-features { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; flex: 1; }
+.plan-features li { display: flex; gap: var(--icon-gap); align-items: flex-start; }
+.plan-features .icon { color: var(--success); margin-top: .2rem; }
+.plan-card .btn { margin-top: .5rem; }
+.form-notice { display: flex; gap: var(--icon-gap); align-items: center; padding: .6rem .8rem; border-radius: 8px; background: var(--info-soft); color: var(--info); margin: 0 0 .9rem; }
+.auth-card-wide { width: min(980px, 100%); }
+.checkout-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 2rem; align-items: start; }
+.checkout-summary { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.25rem; display: grid; gap: .75rem; }
+.checkout-summary h2 { font-size: var(--fs-md); }
+.checkout-summary .kv { grid-template-columns: 120px 1fr; }
+.checkout-summary select { width: 100%; }
+.checkout-total { font-size: var(--fs-lg); }
+.checkout-fine { margin: 0; font-size: var(--fs-xs); }
+.center-text { text-align: center; }
+.sub-head { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.banner-danger { background: var(--danger-soft); color: var(--danger); }
+.banner-info { background: var(--info-soft); color: var(--info); }
+.fieldset { border: 1px solid var(--border); border-radius: var(--radius); padding: .75rem 1rem 1rem; display: grid; gap: .6rem; margin: 0; }
+.fieldset legend { font-weight: var(--fw-semibold); padding: 0 .4rem; }
+.card-note { padding: 0 1rem 1rem; margin: 0; font-size: var(--fs-sm); }
+.code-block { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 1rem; overflow: auto; max-height: 60vh; font-size: var(--fs-sm); margin: 0; }
+@media (max-width: 860px) { .checkout-grid { grid-template-columns: 1fr; gap: 1.25rem; } }
+.plan-features { align-content: start; }
+.plan-price .badge { justify-self: start; }
+.checkout-summary select { min-height: var(--control-h); border: 1px solid var(--border); border-radius: 8px; padding: .4rem .6rem; background: var(--surface); color: var(--text); font: inherit; }
+
+/* plan editor: one row per country */
+.price-rows { display: grid; gap: .6rem; }
+.price-row { display: grid; grid-template-columns: minmax(170px, 1.4fr) 80px minmax(110px, 1fr) minmax(110px, 1fr) 140px 40px; gap: .75rem; align-items: start; }
+.price-row .field { margin: 0; }
+.price-head { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: var(--fw-semibold); align-items: end; }
+.price-currency { min-height: var(--control-h); display: flex; align-items: center; }
+.price-tax { min-height: var(--control-h); white-space: nowrap; }
+.price-lines { display: grid; gap: .15rem; }
+.form-actions { padding: .5rem 0 1rem; }
+@media (max-width: 860px) {
+  .price-head { display: none; }
+  .price-row { grid-template-columns: 1fr 1fr; padding: .75rem; border: 1px solid var(--border); border-radius: var(--radius); }
+  .price-row > :first-child { grid-column: 1 / -1; }
+  .price-row .price-currency { grid-column: 1 / -1; min-height: 0; }
+}
+.form-grid { align-items: start; }
+.plan-billed { display: block; }
+
+.pricing-eyebrow { text-align: center; }
+
+/* ---- renewal calendar ---- */
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.cal-head { background: var(--bg); padding: .5rem; text-align: center; font-weight: var(--fw-semibold); font-size: .82rem; color: var(--muted); }
+.cal-cell { background: var(--surface); min-height: 96px; padding: .35rem; display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
+.cal-cell.is-blank { background: var(--bg); }
+.cal-cell.is-today { box-shadow: inset 0 0 0 2px var(--primary); }
+.cal-day { font-size: .8rem; font-weight: var(--fw-semibold); color: var(--muted); }
+.cal-item { display: block; font-size: .74rem; line-height: 1.25; padding: .2rem .35rem; border-radius: 5px; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-item strong { font-weight: var(--fw-semibold); }
+.cal-success { background: var(--success-soft); color: var(--success); }
+.cal-warn { background: var(--warn-soft); color: var(--warn); }
+.cal-danger { background: var(--danger-soft); color: var(--danger); }
+.cal-info { background: var(--info-soft); color: var(--info); }
+@media (max-width: 720px) {
+  .cal { display: block; border: 0; background: none; }
+  .cal-head, .cal-cell:not(.has-items) { display: none; }
+  .cal-cell { min-height: 0; border: 1px solid var(--border); border-radius: 8px; margin-bottom: .5rem; }
+  .cal-item { white-space: normal; }
+  .cal-day::before { content: 'Day '; font-weight: 400; }
+}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { RazorpaySettings } from './RazorpaySettings.jsx';
 import { platform as api } from '../../api/index.js';
 import { apiError } from '../../api/client.js';
 import { useAsync } from '../../hooks/useAsync.js';
@@ -209,6 +210,7 @@ export function PlatformConfig() {
   return (
     <>
       <PageHeader icon="config" title="System configuration" />
+      <RazorpaySettings />
       <Async state={state}>{(c) => (
         <div className="grid grid-2">
           <Card icon="categories" title="Default categories">

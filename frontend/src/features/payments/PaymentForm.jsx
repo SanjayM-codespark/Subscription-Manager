@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { apiError } from '../../api/client.js';
 import { Button, Field } from '../../components/common/ui.jsx';
+import { CurrencyField } from '../../components/common/CurrencyField.jsx';
 import { METHODS, todayISO } from '../../utils/format.js';
 
 export const paymentSchema = z.object({
@@ -45,7 +46,7 @@ export function PaymentForm({ id = 'payment-form', initial, workspace, requireRe
       {serverError && <div className="form-error" role="alert">{serverError}</div>}
       <div className="form-grid">
         <Field label="Amount" inputMode="decimal" required error={errors.amount?.message} {...register('amount')} />
-        <Field label="Currency" maxLength={3} error={errors.currency?.message} {...register('currency')} />
+        <CurrencyField label="Currency" current={initial?.currency} error={errors.currency?.message} {...register('currency')} />
         <Field label="Payment date" type="date" required error={errors.paymentDate?.message} {...register('paymentDate')} />
         <Field label="Method" as="select" error={errors.method?.message} {...register('method')}>
           {METHODS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}

@@ -6,6 +6,7 @@ import {
   faGear, faHouse, faKey, faMagnifyingGlass, faMobileScreen, faMoneyBillWave, faPaperclip, faPaperPlane, faPenToSquare,
   faPlus, faReceipt, faRepeat, faRightFromBracket, faRightToBracket, faRotateRight, faShieldHalved, faSliders, faTags,
   faTrash, faTriangleExclamation, faUpload, faUser, faUserPlus, faUsers, faUserShield, faXmark,
+  faChevronDown, faCreditCard, faGlobe, faStar, faLock, faLayerGroup, faPlug, faCoins, faAddressBook, faHandshake, faArrowsRotate,
 } from '@fortawesome/free-solid-svg-icons';
 import { faBell as faBellOutline } from '@fortawesome/free-regular-svg-icons';
 
@@ -26,7 +27,8 @@ const ICONS = {
   menu: faBars, back: faArrowLeft, next: faArrowRight, prev: faChevronLeft, forward: faChevronRight, signin: faRightToBracket,
   signout: faRightFromBracket, cancel: faBan, archive: faBoxArchive, complete: faCircleCheck, save: faFloppyDisk, send: faPaperPlane,
   hide: faEyeSlash, legal: faScaleBalanced, first: faAnglesLeft, last: faAnglesRight, copy: faCopy, sort: faSort, 'sort-asc': faSortUp, 'sort-desc': faSortDown,
-  retry: faRotateRight, download: faDownload, csv: faFileCsv, upload: faUpload, attach: faPaperclip, confirm: faCheck,
+  down: faChevronDown, card: faCreditCard, globe: faGlobe, star: faStar, lock: faLock, plans: faLayerGroup, webhook: faPlug, price: faCoins,
+  clients: faAddressBook, services: faHandshake, renew: faArrowsRotate, retry: faRotateRight, download: faDownload, csv: faFileCsv, upload: faUpload, attach: faPaperclip, confirm: faCheck,
   // status
   success: faCircleCheck, warning: faTriangleExclamation, error: faCircleExclamation, info: faCircleInfo, loading: faCircleNotch,
 };

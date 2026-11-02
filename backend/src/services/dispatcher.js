@@ -1,9 +1,11 @@
 import { pool } from '../config/db.js';
 import { logger } from '../utils/logger.js';
 import { sendMail as defaultMail } from './mailer.js';
-import { sendPush as defaultPush, ProviderError } from './push.js';
+import { ProviderError } from './provider-error.js';
 import { reminder as reminderTemplate, link } from './email-templates.js';
 import { scheduleForPeriod } from './reminders.js';
+import { planAllClientReminders } from './client-schedule.js';
+import { workspaceEntitlements } from './entitlements.js';
 
 export const MAX_ATTEMPTS = 5;
 const BASE_BACKOFF_SECONDS = 60;
@@ -68,6 +70,18 @@ async function skipReason(db, n) {
     if (c.renewal_status !== 'active') return 'renewal no longer active';
     if (c.period_status !== 'current') return 'period no longer current';
   }
+  if (n.kind === 'client_reminder') {
+    const t = (await db.query(
+      `SELECT t.status AS term, s.status AS service, cl.status AS client
+         FROM service_renewals t JOIN client_services s ON s.id = t.service_id JOIN clients cl ON cl.id = t.client_id WHERE t.id = $1`,
+      [n.service_renewal_id])).rows[0];
+    if (!t || t.term !== 'current' || t.service === 'cancelled') return 'client renewal no longer current';
+    if (t.client !== 'active') return 'client is inactive';
+  }
+  // an ended subscription stops reminders; browser alerts also need a plan that includes them
+  const ent = await workspaceEntitlements(db, n.workspace_id);
+  if (!ent.writable) return 'subscription inactive';
+  if (n.channel === 'push' && !ent.features.pushAlerts) return 'plan does not include browser alerts';
   if (n.channel === 'email' && (c.notification_channels.email === false || c.pref_email === false)) return 'email disabled';
   if (n.channel === 'push' && (c.notification_channels.push === false || c.pref_push === false)) return 'push disabled';
   n._email = c.email;
@@ -82,30 +96,15 @@ async function deliver(db, n, providers) {
     if (res.delivered === false) throw new ProviderError('SMTP is not configured', { permanent: true });
     return res;
   }
-  const { rows: devices } = await db.query('SELECT id, token FROM devices WHERE user_id = $1 AND is_active', [n.user_id]);
-  if (!devices.length) return { provider: 'fcm', skipped: 'no active devices' };
-  const results = [];
-  let transient = null;
-  for (const d of devices) {
-    try {
-      results.push({ device: d.id, ...(await withTimeout(providers.sendPush({ token: d.token, title: n.title, body: n.body, link: n.link }), PROVIDER_TIMEOUT_MS)) });
-    } catch (e) {
-      if (e instanceof ProviderError && e.invalidToken) {
-        await db.query('UPDATE devices SET is_active = false WHERE id = $1', [d.id]);
-        results.push({ device: d.id, error: 'invalid token, device deactivated' });
-      } else if (e instanceof ProviderError && e.permanent) {
-        throw e;
-      } else {
-        transient = e;
-      }
-    }
-  }
-  if (transient && !results.some((r) => r.messageId)) throw transient;
-  return { provider: 'fcm', results };
+  // Browser alerts need no outside service: the signed-in browser fetches this row from GET /notifications/alerts
+  // and shows it itself. "Sent" means the alert is ready for the user's registered browsers to pick up.
+  const { rowCount } = await db.query('SELECT 1 FROM devices WHERE user_id = $1 AND is_active', [n.user_id]);
+  if (!rowCount) return { provider: 'browser', skipped: 'no browser registered for alerts' };
+  return { provider: 'browser', browsers: rowCount };
 }
 
 /** Processes one claimed notification. Never throws: every outcome is recorded on the row. */
-export async function processOne(n, providers = { sendMail: defaultMail, sendPush: defaultPush }, db = pool) {
+export async function processOne(n, providers = { sendMail: defaultMail }, db = pool) {
   try {
     const reason = await skipReason(db, n);
     if (reason) { await finish(db, n.id, 'skipped', { error: reason }); return 'skipped'; }
@@ -148,6 +147,7 @@ export async function planAllReminders(db = pool) {
   );
   let created = 0;
   for (const p of rows) created += await scheduleForPeriod(db, p.id);
+  created += await planAllClientReminders(db);
   return created;
 }
 

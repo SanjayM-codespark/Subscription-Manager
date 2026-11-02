@@ -1,5 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { registerPaid } from './billing-helpers.js';
 import { start, stop, Client, newUser, newCompany, outbox, uniq, pool, PASSWORD } from './helpers.js';
 
 before(start);
@@ -57,7 +58,10 @@ test('an invitation cannot be accepted by an account with a different email, ver
   // registering someone else's address with this invitation token does not verify it
   const other = new Client();
   const otherEmail = `other-${uniq()}@test.local`;
-  await other.post('/auth/register', { email: otherEmail, password: PASSWORD, fullName: 'Other', phone: '+91 98765 43210', inviteToken: token });
+  const refused = await other.post('/auth/register', { email: otherEmail, password: PASSWORD, fullName: 'Other', phone: '+91 98765 43210', inviteToken: token });
+  assert.equal(refused.status, 403, 'an invitation for another address does not open the free sign-up');
+  assert.equal(refused.body.error.code, 'PLAN_REQUIRED');
+  await registerPaid(other, { email: otherEmail, password: PASSWORD, fullName: 'Other', phone: '+91 98765 43210' });
   assert.equal((await other.post('/auth/login', { email: otherEmail, password: PASSWORD })).status, 403, 'still has to verify its own mailbox');
   const row = await pool.query('SELECT email_verified_at FROM users WHERE email = $1', [otherEmail]);
   assert.equal(row.rows[0].email_verified_at, null);

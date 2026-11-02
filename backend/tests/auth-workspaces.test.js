@@ -2,28 +2,29 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { start, stop, Client, newUser, newCompany, addMember, outbox, uniq, PASSWORD, pool } from './helpers.js';
 
+import { registerPaid } from './billing-helpers.js';
 before(start);
 after(stop);
 
 test('registration creates personal workspace; hash never returned', async () => {
   const c = new Client();
   const email = `reg-${uniq()}@test.local`;
-  const r = await c.post('/auth/register', { email: email.toUpperCase(), password: PASSWORD, fullName: 'Reg', phone: '+91 98765 43210' });
+  const r = await registerPaid(c, { email: email.toUpperCase(), password: PASSWORD, fullName: 'Reg', phone: '+91 98765 43210' });
   assert.equal(r.status, 201);
   assert.equal(r.data.user.email, email);
   assert.ok(!JSON.stringify(r.body).includes('password'));
-  const dup = await c.post('/auth/register', { email, password: PASSWORD, fullName: 'Dup', phone: '+91 98765 43210' });
+  const dup = await registerPaid(c, { email, password: PASSWORD, fullName: 'Dup', phone: '+91 98765 43210' });
   assert.equal(dup.status, 409);
-  const weak = await c.post('/auth/register', { email: `w-${uniq()}@test.local`, password: 'short', fullName: 'W', phone: '+91 98765 43210' });
+  const weak = await registerPaid(c, { email: `w-${uniq()}@test.local`, password: 'short', fullName: 'W', phone: '+91 98765 43210' });
   assert.equal(weak.status, 400);
   assert.equal(r.data.user.phone, '+91 98765 43210');
   // a phone number is required and validated
-  const noPhone = await c.post('/auth/register', { email: `np-${uniq()}@test.local`, password: PASSWORD, fullName: 'NP' });
+  const noPhone = await registerPaid(c, { email: `np-${uniq()}@test.local`, password: PASSWORD, fullName: 'NP', phone: undefined });
   assert.equal(noPhone.status, 400);
-  assert.equal((await c.post('/auth/register', { email: `bp-${uniq()}@test.local`, password: PASSWORD, fullName: 'BP', phone: 'call me' })).status, 400);
+  assert.equal((await registerPaid(c, { email: `bp-${uniq()}@test.local`, password: PASSWORD, fullName: 'BP', phone: 'call me' })).status, 400);
   // the email must be verified before a session is issued
   assert.equal((await c.post('/auth/login', { email, password: PASSWORD })).status, 403);
-  const mail = [...outbox].reverse().find((m) => m.to === email && m.subject === 'Verify your email');
+  const mail = [...outbox].reverse().find((m) => m.to === email && /^(Verify your email|Payment received)/.test(m.subject));
   await c.post('/auth/verify-email', { token: /token=([\w-]+)/.exec(mail.text)[1] });
   const login = await c.post('/auth/login', { email, password: PASSWORD });
   assert.equal(login.status, 200);
@@ -79,8 +80,8 @@ test('logout revokes the session', async () => {
 test('an unverified account cannot sign in; it gets a new link and can enter after verifying', async () => {
   const c = new Client();
   const email = `unv-${uniq()}@test.local`;
-  await c.post('/auth/register', { email, password: PASSWORD, fullName: 'U', phone: '+91 98765 43210' });
-  const verifyMails = () => outbox.filter((m) => m.to === email && m.subject === 'Verify your email');
+  await registerPaid(c, { email, password: PASSWORD, fullName: 'U', phone: '+91 98765 43210' });
+  const verifyMails = () => outbox.filter((m) => m.to === email && /^(Verify your email|Payment received)/.test(m.subject));
   assert.equal(verifyMails().length, 1);
 
   // wrong password still looks like any other failed login, and sends nothing
@@ -118,7 +119,7 @@ test('an unverified account cannot sign in; it gets a new link and can enter aft
 test('a session that predates verification is locked out of everything except verification itself', async () => {
   const c = new Client();
   const email = `old-${uniq()}@test.local`;
-  const reg = await c.post('/auth/register', { email, password: PASSWORD, fullName: 'Old', phone: '+91 98765 43210' });
+  const reg = await registerPaid(c, { email, password: PASSWORD, fullName: 'Old', phone: '+91 98765 43210' });
   const { createSession } = await import('../src/modules/auth/service.js');
   const s = await createSession(reg.data.user.id, { ip: '127.0.0.1', userAgent: 'test' });
   c.cookie = `sid=${s.token}`; c.csrf = s.csrf;
@@ -211,8 +212,8 @@ test('personal workspace cannot invite or be deleted', async () => {
 test('verification link tolerates repeat opens; unknown tokens are rejected', async () => {
   const c = new Client();
   const email = `ver-${uniq()}@test.local`;
-  await c.post('/auth/register', { email, password: PASSWORD, fullName: 'Ver', phone: '+91 98765 43210' });
-  const mail = [...outbox].reverse().find((m) => m.to === email && m.subject === 'Verify your email');
+  await registerPaid(c, { email, password: PASSWORD, fullName: 'Ver', phone: '+91 98765 43210' });
+  const mail = [...outbox].reverse().find((m) => m.to === email && /^(Verify your email|Payment received)/.test(m.subject));
   const token = /token=([\w-]+)/.exec(mail.text)[1];
   assert.equal((await c.post('/auth/verify-email', { token })).status, 200);
   assert.equal((await c.post('/auth/verify-email', { token })).status, 200); // double render / mail scanner

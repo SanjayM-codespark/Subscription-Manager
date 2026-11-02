@@ -12,7 +12,7 @@ import { useListParams } from '../../hooks/useListParams.js';
 import { useToast } from '../../components/common/Toast.jsx';
 import { Icon } from '../../components/common/Icon.jsx';
 import { formatDateTime } from '../../utils/format.js';
-import { requestWebPushToken, webPushState } from '../../utils/webpush.js';
+import { alertState, requestAlertPermission } from '../../utils/browserAlerts.js';
 
 export function ProfilePage() {
   const { user, refreshUser } = useAuth();
@@ -114,21 +114,21 @@ export function DevicesPage() {
   const list = useAsync(() => devApi.list(dl.query), [dl.key]);
   const prefs = useAsync(() => reminders.prefs(workspace.id), [workspace.id]);
   const [enabling, setEnabling] = useState(false);
-  const pushState = webPushState();
+  const pushState = alertState();
   // Ask for notification permission as soon as the page opens (once per tab session). If it was already granted but
   // this browser is not registered yet, register it silently. The button below stays for retries.
   const autoAsked = useRef(false);
   useEffect(() => {
     if (autoAsked.current || list.loading || list.error) return;
     autoAsked.current = true;
-    const state = webPushState();
+    const state = alertState();
     const hasWeb = (list.data?.items ?? list.data ?? []).some((d) => d.platform === 'web');
     if (state === 'default') { enableBrowserPush(); } else if (state === 'granted' && !hasWeb) { enableBrowserPush(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list.loading, list.error]);
   const enableBrowserPush = async () => {
     setEnabling(true);
-    try { await devApi.register('web', await requestWebPushToken()); toast.success('This browser will now receive push notifications'); list.reload(); }
+    try { await devApi.register('web', await requestAlertPermission()); toast.success('This browser will now show renewal alerts'); window.dispatchEvent(new Event('rm:alerts')); list.reload(); }
     catch (e) { toast.error(e.response ? apiError(e).message : e.message); }
     finally { setEnabling(false); }
   };
@@ -139,22 +139,21 @@ export function DevicesPage() {
   };
   return (
     <>
-      <PageHeader icon="devices" title="Devices & alerts" subtitle="Browsers and mobile devices that receive push notifications." />
+      <PageHeader icon="devices" title="Devices & alerts" subtitle="Browsers that show renewal alerts, and the channels you want to use." />
       <Card icon="notifications" title={`Notification channels for ${workspace.type === 'personal' ? 'your personal workspace' : workspace.name}`}>
         <Async state={prefs}>{(p) => (
           <div className="stack">
             <label className="checkbox"><input type="checkbox" checked={p.emailEnabled} disabled={!p.workspaceAllows.email} onChange={(e) => save({ emailEnabled: e.target.checked })} /> Email</label>
-            <label className="checkbox"><input type="checkbox" checked={p.pushEnabled} disabled={!p.workspaceAllows.push} onChange={(e) => save({ pushEnabled: e.target.checked })} /> Push</label>
+            <label className="checkbox"><input type="checkbox" checked={p.pushEnabled} disabled={!p.workspaceAllows.push} onChange={(e) => save({ pushEnabled: e.target.checked })} /> Browser alerts</label>
           </div>
         )}</Async>
       </Card>
       <Card icon="devices" title="This browser">
-        {pushState === 'unconfigured' && <p className="muted" style={{ margin: 0 }}>Browser push is not set up yet. The administrator needs to add the Firebase web settings (VITE_FIREBASE_*) to the frontend configuration.</p>}
-        {pushState === 'unsupported' && <p className="muted" style={{ margin: 0 }}>This browser does not support push notifications. Use a current Chrome, Edge or Firefox over HTTPS (or localhost).</p>}
+        {pushState === 'unsupported' && <p className="muted" style={{ margin: 0 }}>This browser does not support notifications. Use a current Chrome, Edge or Firefox.</p>}
         {pushState === 'denied' && <p className="muted" style={{ margin: 0 }}>Notifications are blocked for this site. Allow them in the browser’s site settings, then reload this page.</p>}
         {(pushState === 'default' || pushState === 'granted') && (
           <div className="stack">
-            <p className="muted" style={{ margin: 0 }}>Receive renewal reminders as browser notifications, even when this tab is closed.</p>
+            <p className="muted" style={{ margin: 0 }}>Get renewal reminders as desktop notifications while Renewal Manager is open in this browser, in any tab, even in the background. When it is closed, reminders still arrive by email and wait in your Notifications list.</p>
             <div><Button icon="notifications" onClick={enableBrowserPush} disabled={enabling}>{enabling ? 'Enabling…' : pushState === 'granted' ? 'Register this browser again' : 'Enable notifications in this browser'}</Button></div>
           </div>
         )}
@@ -162,7 +161,7 @@ export function DevicesPage() {
       <Card icon="devices" title="Registered devices" pad={false}>
         <DataTable caption="Devices" rows={list.data?.items} meta={list.data?.meta} loading={list.loading} error={list.error} onRetry={list.reload}
           onPage={dl.setPage} onPageSize={dl.setPageSize}
-          empty={<EmptyState icon="devices" title="No devices registered" text="Enable notifications in this browser above, or sign in on the mobile app to register a device." />}
+          empty={<EmptyState icon="devices" title="No devices registered" text="Enable notifications in this browser above." />}
           columns={[
             { key: 'p', header: 'Platform', render: (d) => <><Icon name="devices" /> {d.platform}</> },
             { key: 'seen', header: 'Last seen', render: (d) => formatDateTime(d.lastSeenAt) },

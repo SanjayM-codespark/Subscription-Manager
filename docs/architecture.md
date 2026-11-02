@@ -6,7 +6,7 @@ Modular monolith plus one worker process.
 Browser (React SPA) ──/api/v1──► Express API ──► PostgreSQL ◄── Worker (planner + dispatcher)
                                                       │                 │
                                                       │                 ├─► SMTP (Nodemailer)
-                                                      └─ notifications  └─► Firebase Cloud Messaging
+                                                      └─ notifications  └─► browser alerts (own API)
                                                          table = queue
 ```
 

@@ -11,6 +11,8 @@ import { optionalPageQuery, pageRows } from '../../utils/pagination.js';
 import { audit } from '../../services/audit.js';
 import { enqueue, rescheduleWorkspace, ruleOffsets } from '../../services/reminders.js';
 import { randomToken } from '../../utils/crypto.js';
+import { assertFeature } from '../../services/entitlements.js';
+import { todayIn } from '../../utils/dates.js';
 
 const notifDto = (n) => ({
   id: n.id, number: n.display_no ?? n.seq_no, workspaceId: n.workspace_id, renewalId: n.renewal_id, kind: n.kind, channel: n.channel, title: n.title,
@@ -37,6 +39,30 @@ notificationRouter.get('/', validate({ query: z.object({ ...pageQuery, unread: z
     );
     const unreadCount = Number((await query(`SELECT COUNT(*) AS c ${INBOX} AND n.read_at IS NULL`, [req.user.id])).rows[0].c);
     ok(res, { items: rows.map(notifDto), unreadCount }, meta);
+  }));
+
+// Browser alerts: reminders the worker has released for this user's registered browsers. The browser keeps its own
+// cursor (milliseconds, so no precision is lost), asks only for what is newer, and shows each item as a system
+// notification. Items for renewals that have since been completed or cancelled are never returned.
+const ALERT_MAX_AGE = "interval '1 day'";
+notificationRouter.get('/alerts', validate({ query: z.object({ after: z.coerce.number().int().min(0).optional() }) }),
+  asyncHandler(async (req, res) => {
+    const now = Date.now();
+    if (req.query.after === undefined) return ok(res, { items: [], cursor: now });
+    const { rows } = await query(
+      `SELECT n.id, n.title, n.body, n.link, floor(extract(epoch FROM n.sent_at) * 1000)::bigint AS at
+         FROM notifications n
+         JOIN workspace_members m ON m.workspace_id = n.workspace_id AND m.user_id = n.user_id AND m.status = 'active'
+         LEFT JOIN renewals r ON r.id = n.renewal_id
+         LEFT JOIN renewal_periods per ON per.id = n.renewal_period_id
+        WHERE n.user_id = $1 AND n.channel = 'push' AND n.status = 'sent'
+          AND floor(extract(epoch FROM n.sent_at) * 1000) > $2 AND n.sent_at > now() - ${ALERT_MAX_AGE}
+          AND (n.kind <> 'reminder' OR (r.status = 'active' AND per.status = 'current'))
+          AND (n.kind <> 'client_reminder' OR EXISTS (SELECT 1 FROM service_renewals sr WHERE sr.id = n.service_renewal_id AND sr.status = 'current'))
+        ORDER BY n.sent_at, n.id LIMIT 10`,
+      [req.user.id, req.query.after],
+    );
+    ok(res, { items: rows.map((n) => ({ id: n.id, title: n.title, body: n.body, link: n.link })), cursor: rows.length ? Number(rows.at(-1).at) : Math.max(req.query.after, now - 5000) });
   }));
 
 notificationRouter.post('/read-all', asyncHandler(async (req, res) => {
@@ -104,8 +130,9 @@ reminderRouter.use(requireAuth);
 async function rulesDto(ws) {
   const own = (await query('SELECT 1 FROM reminder_rules WHERE workspace_id = $1 LIMIT 1', [ws.id])).rowCount > 0;
   const days = await query('SELECT days_before FROM reminder_rules WHERE workspace_id = $1 AND is_active ORDER BY days_before DESC', [ws.id]);
-  const channels = (await query('SELECT notification_channels FROM workspaces WHERE id = $1', [ws.id])).rows[0].notification_channels;
-  return { days: own ? days.rows.map((r) => r.days_before) : await ruleOffsets({ query }, ws.id), customised: own, channels };
+  const w = (await query('SELECT notification_channels, reminder_time, timezone FROM workspaces WHERE id = $1', [ws.id])).rows[0];
+  // the time of day reminders go out, as HH:MM in the workspace's own timezone
+  return { days: own ? days.rows.map((r) => r.days_before) : await ruleOffsets({ query }, ws.id), customised: own, channels: w.notification_channels, time: String(w.reminder_time).slice(0, 5), timezone: w.timezone };
 }
 
 reminderRouter.get('/reminder-rules', workspaceAccess('renewal.read'), asyncHandler(async (req, res) => ok(res, await rulesDto(req.workspace))));
@@ -114,15 +141,18 @@ reminderRouter.put('/reminder-rules', workspaceAccess('reminders.manage'),
   validate({ body: z.object({
     days: z.array(z.number().int().min(0).max(365)).min(1).max(12),
     channels: z.object({ email: z.boolean(), push: z.boolean() }).optional(),
+    time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time such as 09:00 or 17:30').optional(),
   }) }),
   asyncHandler(async (req, res) => {
+    assertFeature(req.workspace.entitlements, 'customReminders');
     const days = [...new Set(req.body.days)];
     await withTx(async (db) => {
       await db.query('DELETE FROM reminder_rules WHERE workspace_id = $1', [req.workspace.id]);
       for (const d of days) await db.query('INSERT INTO reminder_rules(workspace_id, days_before) VALUES ($1,$2)', [req.workspace.id, d]);
       if (req.body.channels) await db.query('UPDATE workspaces SET notification_channels = $2 WHERE id = $1', [req.workspace.id, req.body.channels]);
+      if (req.body.time) await db.query('UPDATE workspaces SET reminder_time = $2::time WHERE id = $1', [req.workspace.id, req.body.time]);
       await rescheduleWorkspace(db, req.workspace.id);
-      await audit(db, { workspaceId: req.workspace.id, actorId: req.user.id, action: 'reminder_rules.updated', metadata: { days, channels: req.body.channels }, ip: req.ip });
+      await audit(db, { workspaceId: req.workspace.id, actorId: req.user.id, action: 'reminder_rules.updated', metadata: { days, channels: req.body.channels, time: req.body.time }, ip: req.ip });
     });
     ok(res, await rulesDto(req.workspace));
   }));
@@ -133,7 +163,7 @@ reminderRouter.get('/notification-preferences', workspaceAccess('renewal.read'),
   ok(res, { emailEnabled: p?.email_enabled ?? true, pushEnabled: p?.push_enabled ?? true, workspaceAllows: channels });
 }));
 
-reminderRouter.put('/notification-preferences', workspaceAccess('renewal.read'),
+reminderRouter.put('/notification-preferences', workspaceAccess('renewal.read', { allowRestricted: true }),
   validate({ body: z.object({ emailEnabled: z.boolean(), pushEnabled: z.boolean() }) }),
   asyncHandler(async (req, res) => {
     await query(
@@ -144,13 +174,26 @@ reminderRouter.put('/notification-preferences', workspaceAccess('renewal.read'),
     ok(res, { emailEnabled: req.body.emailEnabled, pushEnabled: req.body.pushEnabled });
   }));
 
-// Queues a test message to the caller on all channels; the worker delivers it like any other.
-reminderRouter.post('/notifications/test', workspaceAccess('renewal.read'), asyncHandler(async (req, res) => {
+/**
+ * Queues a test message to the caller on all channels; the worker delivers it like any other. With a renewalId the message
+ * is worded like that renewal's real reminder (marked as a test), so the whole path can be tried as often as needed. Real
+ * reminders are sent once per renewal per reminder day, so they cannot be repeated for this.
+ */
+reminderRouter.post('/notifications/test', workspaceAccess('renewal.read'), validate({ body: z.object({ renewalId: uuid.optional() }) }), asyncHandler(async (req, res) => {
   const batch = randomToken(8);
+  let note = { title: 'Test notification', body: `This is a test from ${req.workspace.name}.`, link: '/notifications', renewalId: null };
+  if (req.body.renewalId) {
+    const r = (await query('SELECT id, name, vendor, expiry_date FROM renewals WHERE id = $1 AND workspace_id = $2', [req.body.renewalId, req.workspace.id])).rows[0];
+    if (!r) throw notFound('Renewal not found');
+    const expiry = String(r.expiry_date instanceof Date ? r.expiry_date.toISOString() : r.expiry_date).slice(0, 10);
+    const left = Math.round((Date.parse(`${expiry}T00:00:00Z`) - Date.parse(`${todayIn(req.workspace.timezone)}T00:00:00Z`)) / 86400000);
+    const when = left === 0 ? 'expires today' : left > 0 ? `expires in ${left} day${left === 1 ? '' : 's'}` : `expired ${-left} day${left === -1 ? '' : 's'} ago`;
+    note = { title: `Test: ${r.name} ${when}`, body: `${r.name}${r.vendor ? ` (${r.vendor})` : ''} ${left < 0 ? 'expired' : 'expires'} on ${expiry}. This is a test of the reminder, not a new reminder.`, link: `/renewals/${r.id}`, renewalId: r.id };
+  }
   for (const channel of ['in_app', 'email', 'push']) {
     await enqueue({ query }, {
-      workspaceId: req.workspace.id, userId: req.user.id, kind: 'test', channel, title: 'Test notification',
-      body: `This is a test from ${req.workspace.name}.`, link: '/notifications', dedupeKey: `test:${batch}:${channel}`,
+      workspaceId: req.workspace.id, userId: req.user.id, renewalId: note.renewalId, kind: 'test', channel, title: note.title,
+      body: note.body, link: note.link, dedupeKey: `test:${batch}:${channel}`,
     });
   }
   created(res, { queued: true });

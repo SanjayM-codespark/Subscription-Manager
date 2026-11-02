@@ -2,7 +2,7 @@ import argon2 from 'argon2';
 import { pool, query, withTx } from '../../config/db.js';
 import { env } from '../../config/env.js';
 import { randomToken, sha256 } from '../../utils/crypto.js';
-import { badRequest, conflict, emailNotVerified, unauthorized } from '../../utils/errors.js';
+import { AppError, badRequest, conflict, emailNotVerified, unauthorized } from '../../utils/errors.js';
 import { audit } from '../../services/audit.js';
 import { sendMail } from '../../services/mailer.js';
 import * as tpl from '../../services/email-templates.js';
@@ -34,34 +34,49 @@ async function issueVerification(db, user) {
   return token;
 }
 
+/** Creates the user, their personal workspace and the owner membership. Shared by invited sign-up and paid activation. */
+export async function createAccount(db, { email, passwordHash, fullName, phone, timezone = 'UTC', currency = 'USD', emailVerified = false, ip = null }) {
+  const dup = await db.query('SELECT 1 FROM users WHERE email = $1', [email]);
+  if (dup.rowCount) throw conflict('An account with this email already exists', { code: 'EMAIL_EXISTS' });
+  const u = (await db.query(
+    `INSERT INTO users(email, password_hash, full_name, phone, email_verified_at) VALUES ($1,$2,$3,$4, CASE WHEN $5 THEN now() END) RETURNING *`,
+    [email, passwordHash, fullName, phone, emailVerified],
+  )).rows[0];
+  const ws = (await db.query(
+    `INSERT INTO workspaces(name, type, timezone, default_currency, created_by) VALUES ($1,'personal',$2,$3,$4) RETURNING id`,
+    ['Personal', timezone, currency, u.id],
+  )).rows[0];
+  await db.query(`INSERT INTO workspace_members(workspace_id, user_id, role) VALUES ($1,$2,'owner')`, [ws.id, u.id]);
+  await audit(db, { workspaceId: ws.id, actorId: u.id, action: 'user.registered', entityType: 'user', entityId: u.id, ip });
+  return u;
+}
+
+/** A fresh verification token for an account (the paid-activation email carries it). */
+export const createVerificationToken = (userId) => issueVerification(pool, { id: userId });
+
+/** Sends the verification link for a freshly created account. */
+export async function sendVerificationFor(userId) {
+  const u = (await query('SELECT * FROM users WHERE id = $1', [userId])).rows[0];
+  if (!u || u.email_verified_at) return;
+  const token = await issueVerification(pool, u);
+  await sendMail({ to: u.email, ...tpl.verifyEmail(u.full_name, token) }).catch(() => {});
+}
+
+/**
+ * Sign-up WITHOUT payment exists only for people joining a company through an invitation: the link proves the
+ * mailbox, and their access comes from the company owner's subscription. Everyone else registers through a paid plan
+ * (see billing/registration.js).
+ */
 export async function register({ email, password, fullName, phone, timezone, currency, inviteToken }, ip) {
+  const inv = inviteToken && (await query(
+    `SELECT email FROM workspace_invitations WHERE token_hash = $1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now()`,
+    [sha256(inviteToken)],
+  )).rows[0];
+  if (!inv || inv.email.toLowerCase() !== email) {
+    throw new AppError(403, 'PLAN_REQUIRED', 'Choose a plan to create an account. Sign-up without a plan is only available through a team invitation.');
+  }
   const passwordHash = await hashPassword(password);
-  const { user, token } = await withTx(async (db) => {
-    const dup = await db.query('SELECT 1 FROM users WHERE email = $1', [email]);
-    if (dup.rowCount) throw conflict('An account with this email already exists');
-    // an invitation link is delivered only to the invited mailbox, so registering with it proves the address
-    let preVerified = false;
-    if (inviteToken) {
-      const inv = (await db.query(
-        `SELECT email FROM workspace_invitations WHERE token_hash = $1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now()`,
-        [sha256(inviteToken)],
-      )).rows[0];
-      preVerified = !!inv && inv.email.toLowerCase() === email;
-    }
-    const u = (await db.query(
-      `INSERT INTO users(email, password_hash, full_name, phone, email_verified_at) VALUES ($1,$2,$3,$4, CASE WHEN $5 THEN now() END) RETURNING *`,
-      [email, passwordHash, fullName, phone, preVerified],
-    )).rows[0];
-    const ws = (await db.query(
-      `INSERT INTO workspaces(name, type, timezone, default_currency, created_by)
-       VALUES ($1,'personal',$2,$3,$4) RETURNING id`,
-      ['Personal', timezone, currency, u.id],
-    )).rows[0];
-    await db.query(`INSERT INTO workspace_members(workspace_id, user_id, role) VALUES ($1,$2,'owner')`, [ws.id, u.id]);
-    await audit(db, { workspaceId: ws.id, actorId: u.id, action: 'user.registered', entityType: 'user', entityId: u.id, ip });
-    return { user: u, token: u.email_verified_at ? null : await issueVerification(db, u) };
-  });
-  if (token) await sendMail({ to: user.email, ...tpl.verifyEmail(user.full_name, token) }).catch(() => {});
+  const user = await withTx((db) => createAccount(db, { email, passwordHash, fullName, phone, timezone, currency, emailVerified: true, ip }));
   return publicUser(user);
 }
 

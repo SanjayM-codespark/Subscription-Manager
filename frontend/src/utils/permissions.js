@@ -13,6 +13,9 @@ const MAP = {
   'reminders.manage': ['owner', 'admin'],
   'audit.read': ['owner', 'admin'],
   'renewal.read': ALL,
+  'clients.read': ALL,
+  'clients.write': ['owner', 'admin', 'manager'],
+  'clients.manage': ['owner', 'admin'],
 };
 
 /** `renewal` is optional: plain members may complete/pay only renewals assigned to them. */

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { categories as catApi, reports, workspaces as wsApi } from '../../api/index.js';
 import { apiError } from '../../api/client.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -7,6 +8,7 @@ import { useListParams } from '../../hooks/useListParams.js';
 import { Button, Card, EmptyState, ErrorState, Field, PageHeader, Spinner } from '../../components/common/ui.jsx';
 import { DataTable } from '../../components/common/DataTable.jsx';
 import { useToast } from '../../components/common/Toast.jsx';
+import { Icon } from '../../components/common/Icon.jsx';
 import { downloadBlob, formatDate, formatDateTime } from '../../utils/format.js';
 
 const looksLikeDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -41,7 +43,7 @@ export function ReportsPage() {
   }, [def, f.from, f.to, f.categoryId, f.assignedUserId, f.currency, f.status]);
   const dateError = active.from && active.to && active.from > active.to ? '"From" must not be after "To"' : '';
   const key = JSON.stringify([wid, type, active]);
-  const state = useAsync(() => (def && !dateError ? reports.run(wid, type, active) : Promise.resolve(null)), [key, !!def, dateError]);
+  const state = useAsync(() => (def && !def.locked && !dateError ? reports.run(wid, type, active) : Promise.resolve(null)), [key, !!def, def?.locked, dateError]);
   // the list of currencies belongs to the workspace, so keep the last one we saw while a report reloads or is empty
   const seenCurrencies = useRef([]);
   useEffect(() => { if (state.data?.currencies) seenCurrencies.current = state.data.currencies; }, [state.data]);
@@ -71,6 +73,17 @@ export function ReportsPage() {
   if (catalog.loading) return <Spinner />;
   if (catalog.error) return <ErrorState message={catalog.error} onRetry={catalog.reload} />;
   if (!def) return <EmptyState icon="reports" title="Unknown report" text="Choose a report from the list." action={<Button onClick={() => list.set({ type: 'upcoming' })}>Open Upcoming renewals</Button>} />;
+  if (def.locked) {
+    return (
+      <>
+        <PageHeader icon="reports" title="Reports" />
+        <Card>
+          <Field label="Report" as="select" value={type} onChange={(e) => pickReport(e.target.value)}>{catalog.data.map((r) => <option key={r.type} value={r.type} disabled={r.locked && r.type !== type}>{r.title}{r.locked ? ' (upgrade needed)' : ''}</option>)}</Field>
+          <EmptyState icon="lock" title={`${def.title} is not in your plan`} text="Cost, payment, completion and assignment reports are part of the Professional and Business plans." action={<Link className="btn btn-primary" to="/app/subscription"><Icon name="plans" />See plans</Link>} />
+        </Card>
+      </>
+    );
+  }
   const fl = def.filters;
 
   return (
@@ -78,7 +91,7 @@ export function ReportsPage() {
       <PageHeader icon="reports" title="Reports" actions={<Button variant="secondary" icon="csv" loading={exporting} disabled={!!dateError} onClick={exportCsv}>Export CSV</Button>} />
       <Card pad={false}>
         <div className="filters" role="group" aria-label="Report filters">
-          <Field label="Report" as="select" value={type} onChange={(e) => pickReport(e.target.value)}>{catalog.data.map((r) => <option key={r.type} value={r.type}>{r.title}</option>)}</Field>
+          <Field label="Report" as="select" value={type} onChange={(e) => pickReport(e.target.value)}>{catalog.data.map((r) => <option key={r.type} value={r.type} disabled={r.locked && r.type !== type}>{r.title}{r.locked ? ' (upgrade needed)' : ''}</option>)}</Field>
           {fl.dateRange && <Field label="From" type="date" value={f.from} max={f.to || undefined} onChange={(e) => change({ from: e.target.value })} />}
           {fl.dateRange && <Field label="To" type="date" value={f.to} min={f.from || undefined} error={dateError} onChange={(e) => change({ to: e.target.value })} />}
           {fl.category && (

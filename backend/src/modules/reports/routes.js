@@ -8,6 +8,7 @@ import { asyncHandler, ok } from '../../utils/http.js';
 import { currency, isoDate, pageQuery, uuid } from '../../utils/schemas.js';
 import { pageRows } from '../../utils/pagination.js';
 import { audit } from '../../services/audit.js';
+import { assertFeatureForRead, BASIC_REPORTS } from '../../services/entitlements.js';
 import * as svc from './service.js';
 
 /** Mounted at /workspaces/:workspaceId */
@@ -31,6 +32,9 @@ reportRouter.get('/reports/:type', workspaceAccess('reports.read'),
     }),
   }),
   asyncHandler(async (req, res) => {
+    const ent = req.workspace.entitlements;
+    if (!BASIC_REPORTS.has(req.params.type)) assertFeatureForRead(ent, 'advancedReports');
+    if (req.query.format === 'csv') assertFeatureForRead(ent, 'csvExport');
     const report = await svc.runReport(req.workspace, req.params.type, req.query);
     if (req.query.format === 'csv') {
       await audit(null, { workspaceId: req.workspace.id, actorId: req.user.id, action: 'report.exported', entityType: 'report', entityId: req.params.type, ip: req.ip });
@@ -47,6 +51,7 @@ reportRouter.get('/reports/:type', workspaceAccess('reports.read'),
 reportRouter.get('/audit-logs', workspaceAccess('audit.read'),
   validate({ query: z.object({ ...pageQuery, action: z.string().max(100).optional() }) }),
   asyncHandler(async (req, res) => {
+    assertFeatureForRead(req.workspace.entitlements, 'auditHistory');
     const params = [req.workspace.id];
     let extra = '';
     if (req.query.action) { params.push(`${req.query.action}%`); extra = ' AND a.action LIKE $2'; }

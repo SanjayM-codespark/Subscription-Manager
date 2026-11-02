@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { workspaces } from '../../api/index.js';
 import { apiError } from '../../api/client.js';
 import { Button, Field, Modal } from '../../components/common/ui.jsx';
+import { CurrencyField } from '../../components/common/CurrencyField.jsx';
 import { useToast } from '../../components/common/Toast.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 
@@ -54,7 +55,7 @@ export function CreateWorkspaceModal({ onClose }) {
         <Field label="Timezone" as="select" error={errors.timezone?.message} hint="Expiry conditions and reminders use this timezone." {...register('timezone')}>
           {timezones().map((t) => <option key={t} value={t}>{t}</option>)}
         </Field>
-        <Field label="Default currency" error={errors.currency?.message} maxLength={3} {...register('currency')} />
+        <CurrencyField label="Default currency" error={errors.currency?.message} {...register('currency')} />
       </form>
     </Modal>
   );

@@ -6,13 +6,13 @@ import { requireAuth, SESSION_COOKIE } from '../../middleware/auth.js';
 import { authLimiter, sensitiveLimiter } from '../../middleware/rate-limit.js';
 import { asyncHandler, ok, created } from '../../utils/http.js';
 import { isValidTimezone } from '../../utils/dates.js';
+import { email, password, phone } from '../../utils/schemas.js';
+import { registerPending, registerPendingBody } from '../billing/registration.js';
 import * as svc from './service.js';
 import { previewInvitation } from '../workspaces/service.js';
 
-export const password = z.string().min(10, 'Use at least 10 characters').max(128);
-const email = z.string().trim().toLowerCase().email().max(254);
+export { password, phone };
 const currency = z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'Use a 3-letter currency code');
-export const phone = z.string().trim().regex(/^\+?[0-9][0-9 ()-]{5,18}[0-9]$/, 'Enter a valid phone number, for example +91 98765 43210');
 const timezone = z.string().refine(isValidTimezone, 'Unknown timezone');
 
 const cookieOpts = () => ({
@@ -33,6 +33,10 @@ authRouter.post('/register', authLimiter,
     timezone: timezone.default('UTC'), currency: currency.default('USD'),
   }) }),
   asyncHandler(async (req, res) => created(res, { user: await svc.register(req.body, req.ip) })));
+
+// The only way for a new customer to sign up: pick a plan, then pay. Creates a pending registration, never a user.
+authRouter.post('/register-pending', authLimiter, validate({ body: registerPendingBody }),
+  asyncHandler(async (req, res) => created(res, await registerPending(req.body, req.ip))));
 
 authRouter.post('/verify-email', authLimiter,
   validate({ body: z.object({ token: z.string().min(10).max(200) }) }),

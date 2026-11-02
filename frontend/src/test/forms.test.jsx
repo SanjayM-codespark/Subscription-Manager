@@ -22,7 +22,7 @@ vi.mock('../api/index.js', () => ({
 }));
 vi.mock('../components/common/Toast.jsx', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 
-const { LoginPage, RegisterPage } = await import('../features/auth/pages.jsx');
+const { LoginPage, InviteRegisterPage } = await import('../features/auth/pages.jsx');
 const { RenewalForm } = await import('../features/renewals/RenewalFormPage.jsx');
 const { PaymentForm } = await import('../features/payments/PaymentForm.jsx');
 
@@ -31,7 +31,7 @@ beforeEach(() => vi.clearAllMocks());
 
 describe('password fields', () => {
   it('every password input has a show/hide toggle that reveals and re-hides the text', async () => {
-    wrap(<RegisterPage />);
+    wrap(<InviteRegisterPage />);
     const inputs = screen.getAllByLabelText(/password/i).filter((el) => el.tagName === 'INPUT');
     expect(inputs).toHaveLength(2);
     const toggles = screen.getAllByRole('button', { name: 'Show password' });
@@ -87,7 +87,7 @@ describe('login form', () => {
 
 describe('registration form', () => {
   it('validates password length, confirmation and terms', async () => {
-    wrap(<RegisterPage />);
+    wrap(<InviteRegisterPage />);
     await userEvent.type(screen.getByLabelText('Full name'), 'Ann');
     await userEvent.type(screen.getByLabelText('Email'), 'ann@x.co');
     await userEvent.type(screen.getByLabelText('Password'), 'short');
@@ -109,7 +109,7 @@ describe('registration form', () => {
   };
 
   it('requires a valid phone number', async () => {
-    wrap(<RegisterPage />);
+    wrap(<InviteRegisterPage />);
     await fillRegister({ phone: null });
     expect(await screen.findByText(/valid phone number/i)).toBeInTheDocument();
     expect(register).not.toHaveBeenCalled();
@@ -117,7 +117,7 @@ describe('registration form', () => {
 
   it('registers, sends the phone, and asks the user to verify the email instead of signing in', async () => {
     register.mockResolvedValueOnce({});
-    wrap(<RegisterPage />);
+    wrap(<InviteRegisterPage />);
     await fillRegister();
     await waitFor(() => expect(register).toHaveBeenCalled());
     expect(register.mock.calls[0][0]).toMatchObject({ email: 'ann@x.co', fullName: 'Ann Lee', phone: '+91 98765 43210' });
@@ -139,7 +139,7 @@ describe('renewal form', () => {
 
   it('rejects an expiry before the start date', async () => {
     wrap(<RenewalForm />);
-    await userEvent.type(screen.getByLabelText(/Renewal name/), 'X');
+    await userEvent.type(await screen.findByLabelText(/Renewal name/), 'X');
     const start = screen.getByLabelText(/Start date/);
     const expiry = screen.getByLabelText(/Expiry date/);
     await userEvent.clear(start); await userEvent.type(start, '2025-06-10');
@@ -148,10 +148,17 @@ describe('renewal form', () => {
     expect(await screen.findByText('Expiry cannot be before the start date')).toBeInTheDocument();
   });
 
+  it('shows the saved category when editing (the drop-down waits for its options)', async () => {
+    const saved = { id: 'r9', name: 'example.com', categoryId: 'c1', startDate: '2025-01-01', expiryDate: '2026-01-01', frequency: 'yearly', expectedCost: '12.50', currency: 'USD', autoRenew: false };
+    wrap(<RenewalForm initial={saved} />);
+    const select = await screen.findByLabelText('Category');
+    expect(select).toHaveValue('c1');
+  });
+
   it('creates a renewal with the expected payload', async () => {
     create.mockResolvedValueOnce({ id: 'r1' });
     wrap(<RenewalForm />);
-    await userEvent.type(screen.getByLabelText(/Renewal name/), 'example.com');
+    await userEvent.type(await screen.findByLabelText(/Renewal name/), 'example.com');
     const start = screen.getByLabelText(/Start date/);
     await userEvent.clear(start); await userEvent.type(start, '2025-01-01');
     await userEvent.type(screen.getByLabelText(/Expiry date/), '2026-01-01');

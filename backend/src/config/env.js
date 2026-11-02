@@ -18,7 +18,16 @@ const schema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   MAIL_FROM: z.string().default('Renewal Manager <no-reply@example.com>'),
-  FIREBASE_SERVICE_ACCOUNT_JSON: z.string().optional(),
+  // protects secrets the admin saves in the database (the Razorpay key secret); any long random text, kept out of git
+  SETTINGS_ENCRYPTION_KEY: z.string().min(16).optional(),
+  // Razorpay keys are normally entered in Platform admin > System configuration; these three are only a fallback
+  RAZORPAY_KEY_ID: z.string().optional(),
+  RAZORPAY_KEY_SECRET: z.string().optional(),
+  RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+  // URL prefix the app is mounted under (e.g. /renewalmanage on shared hosting); leave empty at the root
+  BASE_PATH: z.string().default('').transform((v) => v.trim().replace(/\/+$/, '')),
+  // built frontend (frontend/dist) served by the API when this folder exists
+  STATIC_DIR: z.string().default('./public'),
   UPLOAD_DIR: z.string().default('./uploads'),
   MAX_UPLOAD_MB: z.coerce.number().default(5),
 });

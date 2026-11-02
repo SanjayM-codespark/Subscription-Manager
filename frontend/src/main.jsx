@@ -16,7 +16,7 @@ config.autoAddCss = false; // Font Awesome's stylesheet is imported above instea
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
       <ToastProvider>
         <AuthProvider>
           <App />

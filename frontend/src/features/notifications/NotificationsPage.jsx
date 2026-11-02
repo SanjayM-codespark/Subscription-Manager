@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { notifications as api } from '../../api/index.js';
 import { apiError } from '../../api/client.js';
@@ -7,14 +8,23 @@ import { Badge, Button, Card, EmptyState, PageHeader } from '../../components/co
 import { DataTable } from '../../components/common/DataTable.jsx';
 import { useToast } from '../../components/common/Toast.jsx';
 import { formatDateTime } from '../../utils/format.js';
+import { notifyNotificationsChanged, onNotificationsChanged } from '../../utils/notificationEvents.js';
 
 export function NotificationsPage() {
   const toast = useToast();
   const list = useListParams({ filters: ['unread'] });
   const unread = list.values.unread === 'true';
   const state = useAsync(() => api.list(list.query), [list.key]);
-  const mark = async (id) => { try { await api.read(id); state.reload(); } catch (e) { toast.error(apiError(e).message); } };
-  const markAll = async () => { try { await api.readAll(); state.reload(); } catch (e) { toast.error(apiError(e).message); } };
+  // a change anywhere (this page, a browser alert arriving) updates the list and the bell; new ones also appear on their own
+  useEffect(() => {
+    const again = () => state.reload();
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') again(); }, 20000);
+    const off = onNotificationsChanged(again);
+    return () => { clearInterval(timer); off(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list.key]);
+  const mark = async (id) => { try { await api.read(id); notifyNotificationsChanged(); } catch (e) { toast.error(apiError(e).message); } };
+  const markAll = async () => { try { await api.readAll(); notifyNotificationsChanged(); } catch (e) { toast.error(apiError(e).message); } };
   return (
     <>
       <PageHeader icon="notifications" title="Notifications" actions={(

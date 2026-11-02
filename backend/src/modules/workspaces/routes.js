@@ -37,14 +37,18 @@ const ws = '/:workspaceId';
 workspaceRouter.get(ws, workspaceAccess('renewal.read', { allowSuspended: true }),
   asyncHandler(async (req, res) => ok(res, await svc.get(req.workspace.id, req.workspace.role))));
 
+// What this workspace's subscription allows and how much of it is used (drives the plan banner and disabled buttons).
+workspaceRouter.get(`${ws}/entitlements`, workspaceAccess('renewal.read', { allowSuspended: true }),
+  asyncHandler(async (req, res) => ok(res, await svc.entitlementSummary(req.workspace, req.user.id))));
+
 workspaceRouter.patch(ws, workspaceAccess('workspace.update'),
   validate({ body: z.object({ name: z.string().trim().min(1).max(200).optional(), timezone: timezone.optional(), currency: currency.optional(), profile: profile.optional() }) }),
   asyncHandler(async (req, res) => ok(res, await svc.update(req.workspace.id, { id: req.user.id, role: req.workspace.role }, req.body, req.ip))));
 
-workspaceRouter.delete(ws, workspaceAccess('workspace.delete'),
+workspaceRouter.delete(ws, workspaceAccess('workspace.delete', { allowRestricted: true }),
   asyncHandler(async (req, res) => { await svc.archive(req.workspace, req.user.id, req.ip); ok(res, { archived: true }); }));
 
-workspaceRouter.post(`${ws}/transfer-ownership`, workspaceAccess('workspace.transfer'),
+workspaceRouter.post(`${ws}/transfer-ownership`, workspaceAccess('workspace.transfer', { allowRestricted: true }),
   validate({ body: z.object({ userId: uuid }) }),
   asyncHandler(async (req, res) => { await svc.transferOwnership(req.workspace, req.user.id, req.body.userId, req.ip); ok(res, { transferred: true }); }));
 
@@ -62,7 +66,7 @@ workspaceRouter.patch(`${ws}/members/:userId`, workspaceAccess('members.manage')
     ok(res, { updated: true });
   }));
 
-workspaceRouter.delete(`${ws}/members/:userId`, workspaceAccess('members.manage'),
+workspaceRouter.delete(`${ws}/members/:userId`, workspaceAccess('members.manage', { allowRestricted: true }),
   validate({ params: z.object({ workspaceId: uuid, userId: uuid }) }),
   asyncHandler(async (req, res) => {
     await svc.removeMember(req.workspace, { id: req.user.id, role: req.workspace.role }, req.params.userId, req.ip);
@@ -70,7 +74,7 @@ workspaceRouter.delete(`${ws}/members/:userId`, workspaceAccess('members.manage'
   }));
 
 // any member may leave (non-owners)
-workspaceRouter.post(`${ws}/leave`, workspaceAccess('members.read'),
+workspaceRouter.post(`${ws}/leave`, workspaceAccess('members.read', { allowRestricted: true }),
   asyncHandler(async (req, res) => {
     await svc.removeMember(req.workspace, { id: req.user.id, role: req.workspace.role }, req.user.id, req.ip);
     ok(res, { left: true });
@@ -87,6 +91,6 @@ workspaceRouter.post(`${ws}/invitations`, workspaceAccess('invitations.manage'),
   validate({ body: z.object({ email: z.string().trim().toLowerCase().email().max(254), role: z.enum(['admin', 'manager', 'member']).default('member') }) }),
   asyncHandler(async (req, res) => created(res, await svc.createInvitation(req.workspace, { id: req.user.id, role: req.workspace.role }, req.body, req.ip))));
 
-workspaceRouter.delete(`${ws}/invitations/:invitationId`, workspaceAccess('invitations.manage'),
+workspaceRouter.delete(`${ws}/invitations/:invitationId`, workspaceAccess('invitations.manage', { allowRestricted: true }),
   validate({ params: z.object({ workspaceId: uuid, invitationId: uuid }) }),
   asyncHandler(async (req, res) => { await svc.revokeInvitation(req.workspace, req.user.id, req.params.invitationId, req.ip); ok(res, { revoked: true }); }));
