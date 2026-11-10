@@ -25,7 +25,7 @@ function CheckoutShell({ title, children, footer }) {
   return (
     <div className="auth-wrap">
       <div className="auth-card auth-card-wide">
-        <Link to="/" className="brand"><span className="brand-mark" aria-hidden><Icon name="confirm" /></span> Renewal Manager</Link>
+        <Link to="/" className="brand"><span className="brand-mark" aria-hidden><Icon name="confirm" /></span> Subscription Manager</Link>
         <h1>{title}</h1>
         {children}
         {footer && <p className="muted" style={{ marginTop: '1.25rem' }}>{footer}</p>}
@@ -152,7 +152,7 @@ function PaidSignUp({ planCode }) {
   if (!plan || !price || !quote || !market) {
     return (
       <CheckoutShell title="Create your account">
-        <EmptyState icon="plans" title="That plan is not available" text="It may have been withdrawn or has no price in this country. Choose a plan again." action={<a className="btn btn-primary" href="/#pricing">See plans</a>} />
+        <EmptyState icon="plans" title="That plan is not available" text="It may have been withdrawn or has no price in this country. Choose a plan again." action={<a className="btn btn-primary" href={`${import.meta.env.BASE_URL}#pricing`}>See plans</a>} />
       </CheckoutShell>
     );
   }
@@ -234,7 +234,7 @@ export function CheckoutSuccessPage() {
         <div className="stack">
           <div className="form-error" role="alert">{state.message}</div>
           <p>You were not charged for a failed payment, and no account was created. You can try again.</p>
-          <a className="btn btn-primary" href="/#pricing"><Icon name="retry" />Choose a plan again</a>
+          <a className="btn btn-primary" href={`${import.meta.env.BASE_URL}#pricing`}><Icon name="retry" />Choose a plan again</a>
         </div>
       )}
       {state.status === 'slow' && <div className="stack"><p>The bank is taking longer than usual. If the payment went through, your account will be activated automatically and we will email you. You can close this page.</p><Link className="btn btn-secondary" to="/login">Go to Login</Link></div>}

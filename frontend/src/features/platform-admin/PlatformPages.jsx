@@ -1,5 +1,9 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { RazorpaySettings } from './RazorpaySettings.jsx';
+import { OnboardingSettings } from './PlatformOnboarding.jsx';
+import { ReminderEmailsSettings } from './ReminderEmailsSettings.jsx';
+import { Tabs } from '../clients/shared.jsx';
 import { platform as api } from '../../api/index.js';
 import { apiError } from '../../api/client.js';
 import { useAsync } from '../../hooks/useAsync.js';
@@ -186,6 +190,13 @@ export function PlatformAudit() {
   );
 }
 
+const CONFIG_TABS = [
+  { value: 'payments', label: 'Payments' },
+  { value: 'defaults', label: 'Defaults' },
+  { value: 'welcome', label: 'Welcome & getting started' },
+  { value: 'emails', label: 'Reminder emails' },
+];
+
 export function PlatformConfig() {
   const toast = useToast();
   const state = useAsync(() => api.config(), []);
@@ -207,11 +218,16 @@ export function PlatformConfig() {
     try { await api.saveReminderDays(list); toast.success('Default reminder schedule saved. Workspaces with their own schedule are unaffected.'); } catch (err) { toast.error(apiError(err).message); }
   };
 
+  const [params, setParams] = useSearchParams();
+  const tab = CONFIG_TABS.some((t) => t.value === params.get('tab')) ? params.get('tab') : 'payments';
+  const pick = (value) => setParams(value === 'payments' ? {} : { tab: value }, { replace: true });
+
   return (
     <>
-      <PageHeader icon="config" title="System configuration" />
-      <RazorpaySettings />
-      <Async state={state}>{(c) => (
+      <PageHeader icon="config" title="System configuration" subtitle="Settings that apply to the whole platform" />
+      <Tabs label="System configuration sections" tabs={CONFIG_TABS} value={tab} onChange={pick} />
+      {tab === 'payments' && <RazorpaySettings />}
+      {tab === 'defaults' && <Async state={state}>{(c) => (
         <div className="grid grid-2">
           <Card icon="categories" title="Default categories">
             <form className="row" onSubmit={add}><Field label="New category" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} /><Button type="submit" icon="add" style={{ alignSelf: 'flex-end' }}>Add</Button></form>
@@ -227,7 +243,9 @@ export function PlatformConfig() {
             </form>
           </Card>
         </div>
-      )}</Async>
+      )}</Async>}
+      {tab === 'welcome' && <OnboardingSettings />}
+      {tab === 'emails' && <ReminderEmailsSettings />}
     </>
   );
 }

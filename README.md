@@ -1,69 +1,56 @@
-# Renewal Management System
+# Subscription Manager
 
 Multi-tenant SaaS for tracking personal and business renewals (domains, SSL, licences, insurance, contracts, subscriptions).
-React + Vite frontend, Express API, PostgreSQL, and a separate background worker for reminders.
+React + Vite frontend, Python/FastAPI API, PostgreSQL, and a separate background worker for reminders.
 
 ```
-frontend/   React SPA            backend/   Express API, migrations, tests
-worker/     Reminder/dispatch    docs/      architecture, schema, API, setup, deployment, testing
+frontend/         React SPA
+backend-fastapi/  FastAPI API, worker, migrations (Alembic), admin scripts, tests   (see its README)
+docs/             architecture, schema, API, setup, deployment, testing
 ```
 
 ## Prerequisites
-Node.js 20+ (developed on 24), PostgreSQL 14+ (developed on 18). Redis is **not** required: the `notifications` table is the durable queue.
+Python 3.12+, Node.js 20+ (frontend only), PostgreSQL 14+. Redis is **not** required: the `notifications` table is the durable queue.
 
-## Setup (exact commands)
+## Setup
 
 ```bash
-# 1. install everything (npm workspaces)
-npm install
+npm install                                   # frontend dependencies
+psql -U postgres -c "CREATE DATABASE subscription_manager;"
 
-# 2. create databases (once)
-psql -U postgres -c "CREATE DATABASE renewal_management;"
-psql -U postgres -c "CREATE DATABASE renewal_management_test;"
+cd backend-fastapi
+python -m venv .venv && .venv\Scripts\activate    # PowerShell: .venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+copy .env.example .env                        # first time only; edit DATABASE_URL and secrets
+python -m app.migrate                         # schema
+python -m app.cli.seed                        # system categories + default reminder rules
+python -m app.cli.seed_demo                   # (development only) demo logins below
 
-# 3. configure the API (copy, then edit DATABASE_URL and secrets)
-cp backend/.env.example backend/.env
-
-# 4. migrate + seed system categories and default reminder rules
-npm run migrate
-npm run seed
-
-# 5. (development only) create the demo logins listed below
-npm run seed:demo
-
-# 6. run (three terminals)
-npm run dev:api      # http://localhost:4300   (health: /health)
-npm run dev:worker   # reminder planner + email/push dispatcher
-npm run dev:web      # http://localhost:5173   (proxies /api to :4300; override with VITE_PROXY_TARGET)
+python -m app.serve                           # API   http://localhost:4300  (Swagger: /docs, health: /health)
+python -m app.worker                          # second terminal: reminder planner + dispatcher
+npm run dev:web                               # third terminal (repo root): http://localhost:5173
 ```
 
 ### Demo logins (development only)
-
-`npm run seed:demo` creates these two accounts so you can look around straight after setup:
 
 | Who | Sign in at | Email | Password |
 |---|---|---|---|
 | Platform admin (operator) | `/platform/login` | `operator@renewmanage.local` | `Operator#Demo2026` |
 | Demo customer | `/login` | `demo@example.com` | `Demo#Password2026` |
 
-- The **operator** manages plans, country prices, subscriptions, transactions and System configuration (Razorpay keys). It is not asked to change its password at first sign-in.
-- The **demo customer** has a verified email, a Business plan granted without payment, and four sample renewals (one due in 3 days, one overdue). Real customers never get this shortcut: they choose a plan on the landing page and pay.
-- The script only creates what is missing. If an account already exists its password is left alone; run `npm run seed:demo -- --reset` to set the passwords above on existing accounts.
-- **These passwords are public, so they are for development only.** The script refuses to run when `NODE_ENV=production`. Before going live, delete both accounts and create a real operator with `create-operator` (below).
-
-Create your own platform operator (separate account from customers; only possible from the server shell). A one-time temporary password is printed; it must be changed at first sign-in at `/platform/login`:
-`npm run create-operator -w backend -- ops@example.com "Ops Person"` (add `--reset` instead of a name to issue a new temporary password).
+- The demo customer has a verified email, a Business plan granted without payment and four sample renewals. Real customers choose a plan and pay.
+- `python -m app.cli.seed_demo --reset` sets these passwords on existing accounts. The script refuses to run when `NODE_ENV=production`; before going live delete both accounts.
+- Create a real operator (shell only; a one-time temporary password is printed and must be changed at first sign-in): `python -m app.cli.create_operator ops@example.com "Ops Person"` (`--reset` instead of a name issues a new one).
 
 ### Tests and build
 ```bash
-npm test                      # backend: unit, integration, security, e2e (uses renewal_management_test)
-npm test -w frontend          # frontend component tests
-npm run build                 # production frontend build -> frontend/dist
+cd backend-fastapi && pytest   # 47 backend tests on a disposable database
+npm test -w frontend           # frontend component tests
+npm run build                  # production frontend build -> frontend/dist
 ```
-Backend tests use `TEST_DATABASE_URL` (default `postgres://postgres@localhost:5432/renewal_management_test`), mocked mail, and never send real notifications.
 
 ## Email and push
-- **Email:** set `SMTP_*` in `backend/.env`. Without SMTP, emails are *logged, not sent*, and queued reminder emails are marked `failed` with "SMTP is not configured".
+- **Email:** set `SMTP_*` in `backend-fastapi/.env`. Without SMTP, emails are *logged, not sent*, and queued reminder emails are marked `failed` with "SMTP is not configured".
 - **Browser alerts:** no outside service. The worker releases the alert, and the signed-in app polls `GET /api/v1/notifications/alerts` every 30 s and shows it with the browser Notification API. Works while the app is open in any tab; email covers the rest. Enable it under Devices & alerts.
 
 ## Documentation
@@ -71,4 +58,4 @@ Backend tests use `TEST_DATABASE_URL` (default `postgres://postgres@localhost:54
 
 ## Subscriptions and payments
 
-New customers pick a plan and pay through Razorpay before an account exists. See [docs/subscriptions.md](docs/subscriptions.md) for the plan matrix, the fixed-term billing model, setup (`RAZORPAY_*`, webhook) and the production checklist. Run `npm run migrate -w backend` after pulling.
+New customers pick a plan and pay through Razorpay before an account exists. See [docs/subscriptions.md](docs/subscriptions.md) for the plan matrix, the fixed-term billing model, setup (`RAZORPAY_*`, webhook) and the production checklist. Run `python -m app.migrate` (in `backend-fastapi`) after pulling.

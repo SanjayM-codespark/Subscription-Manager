@@ -7,7 +7,8 @@ import { AcceptInvitationPage, ForgotPasswordPage, LoginPage, ResetPasswordPage,
 import { CheckoutSuccessPage, RegisterPage } from './features/billing/SignUp.jsx';
 import { SubscriptionPage } from './features/billing/SubscriptionPage.jsx';
 import { DashboardPage } from './features/dashboard/DashboardPage.jsx';
-import { BusinessDashboard } from './features/clients/BusinessDashboard.jsx';
+import { BusinessDashboard, ClientDashboardPage } from './features/clients/BusinessDashboard.jsx';
+import { GettingStartedPage } from './pages/GettingStarted.jsx';
 import { ClientFormPage, ClientProfilePage, ClientsPage } from './features/clients/ClientsPages.jsx';
 import { ServiceDetailPage, ServiceFormPage, ServicesPage } from './features/clients/ServicesPages.jsx';
 import { BusinessNotificationsPage, BusinessPaymentsPage, BusinessReportsPage, BusinessSettingsPage, CalendarPage, ServiceCategoriesPage } from './features/clients/BusinessPages.jsx';
@@ -59,11 +60,13 @@ export default function App() {
       <Route path="/app" element={<RequireAuth><AppLayout /></RequireAuth>}>
         <Route element={<WorkspaceKeyedOutlet />}>
           <Route index element={<Home />} />
+          <Route path="getting-started" element={<GettingStartedPage />} />
           <Route path="business" element={<RequireAccess company><Outlet /></RequireAccess>}>
             <Route index element={<BusinessDashboard />} />
             <Route path="clients" element={<ClientsPage />} />
             <Route path="clients/new" element={<RequireAccess permission="clients.write"><ClientFormPage /></RequireAccess>} />
             <Route path="clients/:clientId" element={<ClientProfilePage />} />
+            <Route path="clients/:clientId/dashboard" element={<ClientDashboardPage />} />
             <Route path="clients/:clientId/edit" element={<RequireAccess permission="clients.write"><ClientFormPage /></RequireAccess>} />
             <Route path="services" element={<ServicesPage />} />
             <Route path="services/new" element={<RequireAccess permission="clients.write"><ServiceFormPage /></RequireAccess>} />
@@ -120,7 +123,7 @@ export default function App() {
       </Route>
       </Route>
 
-      <Route path="*" element={<div className="auth-wrap"><EmptyState title="Page not found" text="That page does not exist." action={<a className="btn btn-primary" href="/">Go home</a>} /></div>} />
+      <Route path="*" element={<div className="auth-wrap"><EmptyState title="Page not found" text="That page does not exist." action={<a className="btn btn-primary" href={`${import.meta.env.BASE_URL}`}>Go home</a>} /></div>} />
     </Routes>
   );
 }

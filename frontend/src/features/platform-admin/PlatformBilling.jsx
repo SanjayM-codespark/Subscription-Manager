@@ -216,11 +216,11 @@ function PlanForm({ plan, catalog, countries, onDone }) {
       </Card>
 
       <Card icon="price" title="Prices by country">
-        <p className="muted">Choose a country and its currency appears. Enter the price for each billing period you offer. Prices are never converted between currencies.</p>
+        <p className="muted">Choose a country; its currency is shown in brackets. Enter the price for each billing period you offer. Prices are never converted between currencies.</p>
         {f.rows.length > 0 && (
           <div className="price-rows" role="group" aria-label="Prices by country">
             <div className="price-row price-head" aria-hidden>
-              <span>Country</span><span>Currency</span>{f.intervals.includes('month') && <span>Monthly price</span>}{f.intervals.includes('year') && <span>Yearly price</span>}<span>Tax</span><span />
+              <span>Country (currency)</span>{f.intervals.includes('month') && <span>Monthly price</span>}{f.intervals.includes('year') && <span>Yearly price</span>}<span>Tax</span><span />
             </div>
             {f.rows.map((r, i) => {
               const c = countries.find((x) => x.code === r.countryCode);
@@ -229,9 +229,8 @@ function PlanForm({ plan, catalog, countries, onDone }) {
                 <div className="price-row" key={r.key}>
                   <Field aria-label={`Country, row ${i + 1}`} as="select" value={r.countryCode} onChange={(e) => setRow(r.key, { countryCode: e.target.value })}>
                     <option value="">Select a country</option>
-                    {countries.filter((x) => x.code === r.countryCode || !taken.has(x.code)).map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}
+                    {countries.filter((x) => x.code === r.countryCode || !taken.has(x.code)).map((x) => <option key={x.code} value={x.code}>{x.name} ({x.currency})</option>)}
                   </Field>
-                  <output className="price-currency" aria-label={`Currency, row ${i + 1}`}>{c ? <><strong>{c.currency}</strong></> : <span className="muted">—</span>}</output>
                   {f.intervals.includes('month') && <Field aria-label={`Monthly price in ${c?.currency ?? 'currency'}, row ${i + 1}`} inputMode="decimal" placeholder={c ? `e.g. ${(399).toFixed(c.exponent)}` : 'Price'} disabled={!c} value={r.month} onChange={(e) => setRow(r.key, { month: e.target.value })} error={p.badM ? `At most ${exp(r.countryCode)} decimals` : ''} />}
                   {f.intervals.includes('year') && <Field aria-label={`Yearly price in ${c?.currency ?? 'currency'}, row ${i + 1}`} inputMode="decimal" placeholder={c ? `e.g. ${(3999).toFixed(c.exponent)}` : 'Price'} disabled={!c} value={r.year} onChange={(e) => setRow(r.key, { year: e.target.value })} error={p.badY ? `At most ${exp(r.countryCode)} decimals` : ''} />}
                   <label className="checkbox price-tax"><input type="checkbox" checked={r.taxInclusive} onChange={(e) => setRow(r.key, { taxInclusive: e.target.checked })} /> Tax included</label>

@@ -3,7 +3,7 @@
 See the root `README.md` for the exact command sequence. Notes:
 
 - **Windows:** `psql.exe` is under `C:\Program Files\PostgreSQL\<ver>\bin`; add it to PATH or call it by full path.
-- **Local auth:** this dev machine accepts passwordless local connections, so `DATABASE_URL=postgres://postgres@localhost:5432/renewal_management`. With a password use `postgres://user:pass@localhost:5432/db`. `.env` files are git-ignored.
+- **Local auth:** this dev machine accepts passwordless local connections, so `DATABASE_URL=postgres://postgres@localhost:5432/subscription_manager`. With a password use `postgres://user:pass@localhost:5432/db`. `.env` files are git-ignored.
 - **Environment (backend/.env):** `DATABASE_URL` (required), `APP_URL` (used in email links), `CORS_ORIGINS`, `COOKIE_SECURE`, `SMTP_*`, `MAIL_FROM`, `UPLOAD_DIR`, `MAX_UPLOAD_MB`. The worker reads the same file.
 - **Dev email:** with no SMTP the API logs the verification/reset/invitation text, including the link, to the console.
 - **Frontend:** `VITE_API_BASE_URL` is only needed when the API is on a different origin; by default `/api` is proxied.

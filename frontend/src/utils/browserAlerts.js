@@ -1,5 +1,5 @@
 // Browser alerts without any outside service. The signed-in app asks our own API for new alerts every
-// few seconds and shows them with the browser's built-in Notification API. They appear while Renewal Manager
+// few seconds and shows them with the browser's built-in Notification API. They appear while Subscription Manager
 // is open in any tab of this browser (also in the background); email covers the times it is closed.
 import { notifications as notifApi } from '../api/index.js';
 

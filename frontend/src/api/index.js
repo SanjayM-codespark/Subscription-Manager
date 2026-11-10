@@ -184,11 +184,22 @@ export const operatorAuth = {
   changePassword: (body) => opHttp.post('/auth/change-password', body).then(unwrap),
 };
 
+export const onboarding = {
+  steps: () => http.get('/onboarding').then(unwrap),
+};
+
 export const publicContent = {
   legal: (slug) => http.get(`/public/legal/${slug}`).then(unwrap),
 };
 
 export const platform = {
+  reminderEmails: () => opHttp.get('/reminder-emails').then(unwrap),
+  saveReminderEmails: (b) => opHttp.put('/reminder-emails', b).then(unwrap),
+  resetReminderEmails: () => opHttp.delete('/reminder-emails').then(unwrap),
+  previewReminderEmail: (b) => opHttp.post('/reminder-emails/preview', b).then(unwrap),
+  onboarding: () => opHttp.get('/onboarding').then(unwrap),
+  saveOnboarding: (b) => opHttp.put('/onboarding', b).then(unwrap),
+  resetOnboarding: () => opHttp.delete('/onboarding').then(unwrap),
   legalPages: () => opHttp.get('/legal').then(unwrap),
   saveLegal: (slug, b) => opHttp.put(`/legal/${slug}`, b).then(unwrap),
   stats: () => opHttp.get('/stats').then(unwrap),

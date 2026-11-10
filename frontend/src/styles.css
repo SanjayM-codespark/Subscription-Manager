@@ -290,10 +290,9 @@ th[aria-sort] { color: var(--primary); }
 
 /* plan editor: one row per country */
 .price-rows { display: grid; gap: .6rem; }
-.price-row { display: grid; grid-template-columns: minmax(170px, 1.4fr) 80px minmax(110px, 1fr) minmax(110px, 1fr) 140px 40px; gap: .75rem; align-items: start; }
+.price-row { display: grid; grid-template-columns: minmax(190px, 1.6fr) minmax(110px, 1fr) minmax(110px, 1fr) 140px 40px; gap: .75rem; align-items: start; }
 .price-row .field { margin: 0; }
 .price-head { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: var(--fw-semibold); align-items: end; }
-.price-currency { min-height: var(--control-h); display: flex; align-items: center; }
 .price-tax { min-height: var(--control-h); white-space: nowrap; }
 .price-lines { display: grid; gap: .15rem; }
 .form-actions { padding: .5rem 0 1rem; }
@@ -301,7 +300,6 @@ th[aria-sort] { color: var(--primary); }
   .price-head { display: none; }
   .price-row { grid-template-columns: 1fr 1fr; padding: .75rem; border: 1px solid var(--border); border-radius: var(--radius); }
   .price-row > :first-child { grid-column: 1 / -1; }
-  .price-row .price-currency { grid-column: 1 / -1; min-height: 0; }
 }
 .form-grid { align-items: start; }
 .plan-billed { display: block; }
@@ -328,3 +326,10 @@ th[aria-sort] { color: var(--primary); }
   .cal-item { white-space: normal; }
   .cal-day::before { content: 'Day '; font-weight: 400; }
 }
+
+/* ---- System configuration: tab bar, placeholder list, email preview ---- */
+.page-head + .tabs { padding-left: 0; padding-right: 0; margin-bottom: 1rem; }
+.placeholders { display: grid; gap: .35rem .75rem; grid-template-columns: max-content 1fr; margin: .5rem 0 0; }
+.placeholders > div { display: contents; }
+.placeholders dt, .placeholders dd { margin: 0; }
+.mail-preview { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); padding: .85rem 1rem; }

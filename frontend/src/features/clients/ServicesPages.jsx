@@ -22,7 +22,7 @@ const QUEUE_TABS = [
   { value: 'overdue', label: 'Overdue' }, { value: 'today', label: 'Due today' }, { value: '7', label: 'Next 7 days' }, { value: '30', label: 'Next 30 days' },
   { value: 'pending', label: 'Renewal pending' }, { value: 'all', label: 'All' },
 ];
-const FILTERS = ['clientId', 'categoryId', 'status', 'assignedUserId', 'expiryFrom', 'expiryTo', 'window'];
+const FILTERS = ['clientId', 'categoryId', 'status', 'assignedUserId', 'startMonth', 'expiryMonth', 'startFrom', 'startTo', 'expiryFrom', 'expiryTo', 'window'];
 
 /**
  * One list for both screens. "Client Services" shows everything we sold; "Renewals" is the work queue: the same
@@ -78,6 +78,10 @@ export function ServicesPage({ queue = false }) {
           <Field label="Assigned employee" as="select" value={f.assignedUserId} onChange={(e) => list.set({ assignedUserId: e.target.value })}>
             <option value="">Anyone</option>{lookups.members.map((m) => <option key={m.userId} value={m.userId}>{m.fullName}</option>)}
           </Field>
+          <Field label="Start month" type="month" value={f.startMonth} onChange={(e) => list.set({ startMonth: e.target.value })} />
+          <Field label="Expiry month" type="month" value={f.expiryMonth} onChange={(e) => list.set({ expiryMonth: e.target.value })} />
+          <Field label="Starts from" type="date" value={f.startFrom} onChange={(e) => list.set({ startFrom: e.target.value })} />
+          <Field label="Starts to" type="date" value={f.startTo} onChange={(e) => list.set({ startTo: e.target.value })} />
           <Field label="Expires from" type="date" value={f.expiryFrom} onChange={(e) => list.set({ expiryFrom: e.target.value })} />
           <Field label="Expires to" type="date" value={f.expiryTo} onChange={(e) => list.set({ expiryTo: e.target.value })} />
         </div>
@@ -87,7 +91,8 @@ export function ServicesPage({ queue = false }) {
           columns={[
             { key: 'cl', header: 'Client', sortKey: 'client', render: (s) => <ClientLink id={s.clientId} name={s.clientName} /> },
             { key: 'name', header: 'Service', sortKey: 'name', render: (s) => <><ServiceLink id={s.id} name={s.name} /><div className="muted">{s.categoryName ?? ''}{s.domainName ? ` · ${s.domainName}` : ''}</div></> },
-            { key: 'exp', header: 'Renewal date', sortKey: 'expiry', render: (s) => <>{formatDate(s.expiryDate)}<div className="muted">{s.daysLeft < 0 ? `${-s.daysLeft} day${s.daysLeft === -1 ? '' : 's'} overdue` : s.daysLeft === 0 ? 'Today' : `in ${s.daysLeft} day${s.daysLeft === 1 ? '' : 's'}`}</div></> },
+            { key: 'start', header: 'Start date', sortKey: 'start', render: (s) => formatDate(s.startDate) },
+            { key: 'exp', header: queue ? 'Renewal date' : 'End date', sortKey: 'expiry', render: (s) => <>{formatDate(s.expiryDate)}<div className="muted">{s.daysLeft < 0 ? `${-s.daysLeft} day${s.daysLeft === -1 ? '' : 's'} overdue` : s.daysLeft === 0 ? 'Today' : `in ${s.daysLeft} day${s.daysLeft === 1 ? '' : 's'}`}</div></> },
             { key: 'amt', header: 'Amount', sortKey: 'amount', className: 'num', render: (s) => formatMoney(s.totalAmount, s.currency) },
             { key: 'as', header: 'Assigned', render: (s) => s.responsibleName ?? '—' },
             { key: 'st', header: 'Status', render: (s) => <ServiceStatusBadge status={s.displayStatus} /> },

@@ -48,6 +48,7 @@ export function ClientsPage() {
             { key: 'next', header: 'Next expiry', sortKey: 'expiry', render: (c) => formatDate(c.nextExpiry) },
             { key: 'over', header: 'Overdue', render: (c) => (c.overdue ? <Badge tone="danger" icon="error">{c.overdue}</Badge> : <span className="muted">0</span>) },
             { key: 'st', header: 'Status', render: (c) => <Badge tone={STATUS_TONE[c.status]}>{c.status === 'active' ? 'Active' : 'Inactive'}</Badge> },
+            { key: 'dash', header: 'Dashboard', render: (c) => <Link to={`${BASE}/clients/${c.id}/dashboard`} className="btn btn-secondary btn-sm" aria-label={`View ${c.companyName} dashboard`}><Icon name="dashboard" />View</Link> },
           ]} />
       </Card>
     </>

@@ -20,7 +20,7 @@ export function Sidebar({ open, onNavigate }) {
   const link = (to, label, icon, end) => <NavLink to={to} end={end} onClick={onNavigate}><Icon name={icon} />{label}</NavLink>;
   return (
     <aside className={`sidebar ${open ? 'open' : ''}`} aria-label="Primary">
-      <Link to="/app" className="brand"><Mark /> Renewal Manager</Link>
+      <Link to="/app" className="brand"><Mark /> Subscription Manager</Link>
       <WorkspaceSwitcher />
       <nav className="nav">
         {company ? (
@@ -61,6 +61,7 @@ export function Sidebar({ open, onNavigate }) {
         {company && can('audit.read') && link('/app/audit', 'Audit history', 'audit')}
         {can('workspace.update') && link('/app/workspace', 'Workspace', 'settings')}
         <div className="nav-label">Account</div>
+        {link('/app/getting-started', 'Getting started', 'complete')}
         {link('/app/profile', 'Profile', 'user')}
         {link('/app/security', 'Security', 'security')}
         {link('/app/devices', 'Devices & alerts', 'devices')}

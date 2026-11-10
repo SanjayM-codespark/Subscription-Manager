@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { business } from '../../api/index.js';
 import { apiError } from '../../api/client.js';
@@ -193,10 +193,20 @@ export function BusinessReportsPage() {
   const [result, setResult] = useState({ loading: false, error: '', data: null });
   const set = (patch) => setF((s) => ({ ...s, ...patch }));
   const params = { clientId: f.clientId, categoryId: f.categoryId, currency: f.currency.toUpperCase(), from: f.from, to: f.to };
-  const run = async () => {
-    setResult({ loading: true, error: '', data: null });
-    try { setResult({ loading: false, error: '', data: await business.reports.run(workspace.id, f.type, params) }); } catch (e) { setResult({ loading: false, error: apiError(e).message, data: null }); }
-  };
+  const [tick, setTick] = useState(0);
+  // the report runs by itself when the page opens and whenever the report or a filter changes (a half-typed currency waits)
+  useEffect(() => {
+    if (params.currency && params.currency.length !== 3) return undefined;
+    let stale = false;
+    setResult((r) => ({ loading: true, error: '', data: r.data }));
+    const timer = setTimeout(async () => {
+      try {
+        const data = await business.reports.run(workspace.id, f.type, params);
+        if (!stale) setResult({ loading: false, error: '', data });
+      } catch (e) { if (!stale) setResult({ loading: false, error: apiError(e).message, data: null }); }
+    }, 150);
+    return () => { stale = true; clearTimeout(timer); };
+  }, [workspace.id, f.type, f.clientId, f.categoryId, f.currency, f.from, f.to, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const csv = async () => {
     try { downloadBlob(await business.reports.csv(workspace.id, f.type, params), `client-${f.type}-${todayISO(workspace.timezone)}.csv`); } catch (e) { toast.error(apiError(e).message); }
   };
@@ -207,7 +217,7 @@ export function BusinessReportsPage() {
       <Card pad={false}>
         <div className="filters">
           <Async state={catalog}>{(types) => (
-            <Field label="Report" as="select" value={f.type} onChange={(e) => { set({ type: e.target.value }); setResult({ loading: false, error: '', data: null }); }}>
+            <Field label="Report" as="select" value={f.type} onChange={(e) => set({ type: e.target.value })}>
               {types.map((t) => <option key={t.type} value={t.type}>{t.title}</option>)}
             </Field>
           )}</Async>
@@ -217,14 +227,13 @@ export function BusinessReportsPage() {
           <Field label="From" type="date" value={f.from} onChange={(e) => set({ from: e.target.value })} />
           <Field label="To" type="date" value={f.to} onChange={(e) => set({ to: e.target.value })} />
           <div className="filter-actions">
-            <Button icon="reports" loading={result.loading} onClick={run}>Run report</Button>
+            <Button icon="retry" variant="secondary" loading={result.loading} onClick={() => setTick((n) => n + 1)}>Refresh</Button>
             <Button variant="secondary" icon="csv" onClick={csv}>Export CSV</Button>
           </div>
         </div>
         <div className="card-body">
           {result.error && <div className="form-error" role="alert">{result.error}</div>}
-          {!d && !result.error && !result.loading && <EmptyState icon="reports" title="Choose a report" text="Pick the report and any filters, then press Run report." />}
-          {result.loading && <Spinner />}
+          {result.loading && !d && <Spinner />}
           {d && (
             <>
               <p className="muted">{d.title}: {d.rows.length} row{d.rows.length === 1 ? '' : 's'}. Amounts are never added together across currencies.</p>

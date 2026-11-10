@@ -54,9 +54,9 @@ function Header() {
   return (
     <header className="lp-header">
       <div className="lp-container lp-header-row">
-        <Link to="/" className="lp-brand" aria-label="Renewal Management System, home">
+        <Link to="/" className="lp-brand" aria-label="Subscription Manager, home">
           <span className="brand-mark" aria-hidden><Icon name="confirm" /></span>
-          <span className="lp-brand-name">Renewal Management System</span>
+          <span className="lp-brand-name">Subscription Manager</span>
         </Link>
         <nav className="lp-nav" aria-label="Main">
           {NAV.map(([id, label]) => <a key={id} href={`#${id}`} aria-current={active === id ? 'true' : undefined}>{label}</a>)}
@@ -139,7 +139,7 @@ function Hero() {
     <section className="lp-hero" aria-labelledby="hero-title">
       <div className="lp-container lp-hero-grid">
         <div className="lp-hero-copy">
-          <p className="lp-eyebrow">Renewal Management System</p>
+          <p className="lp-eyebrow">Subscription Manager</p>
           <h1 id="hero-title">Never Miss a Renewal Again.</h1>
           <p className="lp-lead">Keep subscriptions, bills, insurance, licenses, and business renewals organized in one place. Get timely reminders, track payment history, and stay ahead of every deadline.</p>
           <div className="lp-cta-row">
@@ -232,7 +232,7 @@ function Trust() {
         <div className="lp-trust-intro">
           <p className="lp-eyebrow">Why teams use it</p>
           <h2 id="trust-title">Stay organized, stay ahead</h2>
-          <p className="lp-sub">The Renewal Management System tracks your renewals and reminds you in time. It does not make payments to vendors on your behalf.</p>
+          <p className="lp-sub">Subscription Manager tracks your renewals and reminds you in time. It does not make payments to vendors on your behalf.</p>
         </div>
         <ul className="lp-trust-list">
           {TRUST.map(([icon, title, text]) => (
@@ -248,7 +248,7 @@ function Trust() {
 }
 
 const FAQS = [
-  ['What is the Renewal Management System?', 'It is a web application for keeping track of everything that renews: subscriptions, domains, SSL certificates, licences, insurance, contracts and bills. It stores due dates, costs and history, and reminds you before each deadline.'],
+  ['What is Subscription Manager?', 'It is a web application for keeping track of everything that renews: subscriptions, domains, SSL certificates, licences, insurance, contracts and bills. It stores due dates, costs and history, and reminds you before each deadline.'],
   ['Can I manage personal and business renewals?', 'Yes. Your account has a personal workspace for your own renewals. Plans that include company workspaces let you create company workspaces, invite team members and give them roles. The number of renewals, workspaces and members depends on your plan.'],
   ['How do renewal reminders work?', 'Reminders are sent by email and as browser alerts before a renewal is due, by default at 30, 7 and 1 days before and on the due date. Browser alerts appear while the application is open in your browser. Plans with a custom schedule let you choose the days. Once you mark a renewal as completed, its remaining reminders are cancelled.'],
   ['Can I record payments made outside the application?', 'Yes. You can record a payment against a renewal, add its date and amount, and attach a receipt. The application keeps the history but does not pay your renewals for you.'],

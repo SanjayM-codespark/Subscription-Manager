@@ -9,8 +9,8 @@ import { LegalText } from '../components/common/LegalText.jsx';
 function PublicNav() {
   return (
     <nav className="public-nav" aria-label="Main">
-      <Link to="/" className="brand"><span className="brand-mark" aria-hidden><Icon name="confirm" /></span> Renewal Manager</Link>
-      <div className="row"><a href="/#pricing" className="btn btn-ghost hide-sm">Pricing</a><Link to="/login" className="btn btn-secondary"><Icon name="signin" />Login</Link></div>
+      <Link to="/" className="brand"><span className="brand-mark" aria-hidden><Icon name="confirm" /></span> Subscription Manager</Link>
+      <div className="row"><a href={`${import.meta.env.BASE_URL}#pricing`} className="btn btn-ghost hide-sm">Pricing</a><Link to="/login" className="btn btn-secondary"><Icon name="signin" />Login</Link></div>
     </nav>
   );
 }
@@ -20,19 +20,19 @@ export function PublicFooter() {
     <footer className="site-footer">
       <div className="site-footer-inner">
         <div className="site-footer-brand">
-          <Link to="/" className="brand"><span className="brand-mark" aria-hidden><Icon name="confirm" /></span> Renewal Management System</Link>
+          <Link to="/" className="brand"><span className="brand-mark" aria-hidden><Icon name="confirm" /></span> Subscription Manager</Link>
           <p className="muted">Track subscriptions, licences, domains and contracts, and get reminded before they expire.</p>
         </div>
         <nav aria-label="Product">
           <h2>Product</h2>
-          <ul><li><a href="/#features">Features</a></li><li><a href="/#pricing">Pricing</a></li><li><Link to="/login">Login</Link></li></ul>
+          <ul><li><a href={`${import.meta.env.BASE_URL}#features`}>Features</a></li><li><a href={`${import.meta.env.BASE_URL}#pricing`}>Pricing</a></li><li><Link to="/login">Login</Link></li></ul>
         </nav>
         <nav aria-label="Legal">
           <h2>Legal</h2>
           <ul><li><Link to="/privacy">Privacy Policy</Link></li><li><Link to="/terms">Terms and Conditions</Link></li></ul>
         </nav>
       </div>
-      <p className="site-footer-copy muted">© {new Date().getFullYear()} Renewal Management System. All rights reserved.</p>
+      <p className="site-footer-copy muted">© {new Date().getFullYear()} Subscription Manager. All rights reserved.</p>
     </footer>
   );
 }

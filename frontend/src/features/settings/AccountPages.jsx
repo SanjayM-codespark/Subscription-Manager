@@ -153,7 +153,7 @@ export function DevicesPage() {
         {pushState === 'denied' && <p className="muted" style={{ margin: 0 }}>Notifications are blocked for this site. Allow them in the browser’s site settings, then reload this page.</p>}
         {(pushState === 'default' || pushState === 'granted') && (
           <div className="stack">
-            <p className="muted" style={{ margin: 0 }}>Get renewal reminders as desktop notifications while Renewal Manager is open in this browser, in any tab, even in the background. When it is closed, reminders still arrive by email and wait in your Notifications list.</p>
+            <p className="muted" style={{ margin: 0 }}>Get renewal reminders as desktop notifications while Subscription Manager is open in this browser, in any tab, even in the background. When it is closed, reminders still arrive by email and wait in your Notifications list.</p>
             <div><Button icon="notifications" onClick={enableBrowserPush} disabled={enabling}>{enabling ? 'Enabling…' : pushState === 'granted' ? 'Register this browser again' : 'Enable notifications in this browser'}</Button></div>
           </div>
         )}

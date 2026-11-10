@@ -17,7 +17,7 @@ export function AuthShell({ title, children, footer }) {
   return (
     <div className="auth-wrap">
       <div className="auth-card">
-        <Link to="/" className="brand"><span className="brand-mark" aria-hidden><Icon name="confirm" /></span> Renewal Manager</Link>
+        <Link to="/" className="brand"><span className="brand-mark" aria-hidden><Icon name="confirm" /></span> Subscription Manager</Link>
         <h1>{title}</h1>
         {children}
         {footer && <p className="muted" style={{ marginTop: '1.25rem' }}>{footer}</p>}
@@ -57,7 +57,7 @@ export function LoginPage() {
   };
   if (unverified) return <CheckEmail email={unverified} onBack={() => setUnverified(null)} signingIn />;
   return (
-    <AuthShell title="Sign in" footer={<>New here? <a href="/#pricing">See plans and pricing</a></>}>
+    <AuthShell title="Sign in" footer={<>New here? <a href={`${import.meta.env.BASE_URL}#pricing`}>See plans and pricing</a></>}>
       <form className="stack" onSubmit={handleSubmit(submit)} noValidate>
         {serverError && <div className="form-error" role="alert">{serverError}</div>}
         <Field label="Email" type="email" autoComplete="email" error={errors.email?.message} {...register('email')} />

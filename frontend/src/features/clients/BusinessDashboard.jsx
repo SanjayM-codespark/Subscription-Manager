@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { business } from '../../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
@@ -14,26 +14,41 @@ function Stat({ label, value, small, to, icon }) {
 }
 
 const FILTERS = ['clientId', 'categoryId', 'status', 'assignedUserId', 'from', 'to'];
+const ONE_CLIENT_FILTERS = FILTERS.filter((k) => k !== 'clientId');
 const STATUSES = [['active', 'Active'], ['expiring_soon', 'Expiring soon'], ['expired', 'Expired'], ['renewal_pending', 'Renewal pending'], ['renewed', 'Renewed']];
 
-/** Home screen of a company workspace: every client renewal at a glance. */
-export function BusinessDashboard() {
+/** The dashboard route of one client: the same screen, narrowed to that client's own services and payments. */
+export function ClientDashboardPage() {
+  const { clientId } = useParams();
+  return <BusinessDashboard clientId={clientId} />;
+}
+
+/** Home screen of a company workspace: every client renewal at a glance (or, with `clientId`, one client's). */
+export function BusinessDashboard({ clientId }) {
   const { workspace, can } = useAuth();
-  const list = useListParams({ filters: FILTERS });
+  const filterKeys = clientId ? ONE_CLIENT_FILTERS : FILTERS;
+  const list = useListParams({ filters: filterKeys });
   const f = list.values;
   const lookups = useLookups();
-  const query = Object.fromEntries(FILTERS.filter((k) => f[k]).map((k) => [k, f[k]]));
-  const state = useAsync(() => business.dashboard(workspace.id, query), [workspace.id, list.key]);
-  const filtered = FILTERS.some((k) => f[k]);
+  const query = Object.fromEntries(filterKeys.filter((k) => f[k]).map((k) => [k, f[k]]));
+  if (clientId) query.clientId = clientId;
+  const state = useAsync(() => business.dashboard(workspace.id, query), [workspace.id, clientId, list.key]);
+  const client = clientId ? lookups.clients.find((c) => c.id === clientId) : null;
+  const filtered = filterKeys.some((k) => f[k]);
   return (
     <>
-      <PageHeader icon="dashboard" title="Dashboard" subtitle={`${workspace.name}: client services and renewals`}
-        actions={can('clients.write') && <><Link to={`${BASE}/clients/new`} className="btn btn-secondary"><Icon name="clients" />Add client</Link><Link to={`${BASE}/services/new`} className="btn btn-primary"><Icon name="add" />Add service</Link></>} />
+      <PageHeader icon="dashboard" title={clientId ? `Dashboard: ${client?.name ?? 'client'}` : 'Dashboard'}
+        subtitle={clientId ? 'Everything this client has with you: services, renewals and payments' : `${workspace.name}: client services and renewals`}
+        actions={clientId
+          ? <><Link to={`${BASE}/clients`} className="btn btn-secondary"><Icon name="back" />All clients</Link><Link to={`${BASE}/clients/${clientId}`} className="btn btn-secondary"><Icon name="clients" />Client profile</Link></>
+          : can('clients.write') && <><Link to={`${BASE}/clients/new`} className="btn btn-secondary"><Icon name="clients" />Add client</Link><Link to={`${BASE}/services/new`} className="btn btn-primary"><Icon name="add" />Add service</Link></>} />
       <Card pad={false}>
         <div className="filters">
-          <Field label="Client" as="select" value={f.clientId} onChange={(e) => list.set({ clientId: e.target.value })}>
-            <option value="">All clients</option>{lookups.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </Field>
+          {!clientId && (
+            <Field label="Client" as="select" value={f.clientId} onChange={(e) => list.set({ clientId: e.target.value })}>
+              <option value="">All clients</option>{lookups.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </Field>
+          )}
           <Field label="Service category" as="select" value={f.categoryId} onChange={(e) => list.set({ categoryId: e.target.value })}>
             <option value="">All categories</option>{lookups.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Field>
@@ -45,26 +60,27 @@ export function BusinessDashboard() {
           </Field>
           <Field label="Expires from" type="date" value={f.from} onChange={(e) => list.set({ from: e.target.value })} />
           <Field label="Expires to" type="date" value={f.to} onChange={(e) => list.set({ to: e.target.value })} />
-          {filtered && <div className="filter-actions"><button type="button" className="btn btn-secondary btn-sm" onClick={() => list.set(Object.fromEntries(FILTERS.map((k) => [k, ''])))}><Icon name="close" />Clear filters</button></div>}
+          {filtered && <div className="filter-actions"><button type="button" className="btn btn-secondary btn-sm" onClick={() => list.set(Object.fromEntries(filterKeys.map((k) => [k, ''])))}><Icon name="close" />Clear filters</button></div>}
         </div>
       </Card>
-      <Async state={state}>{(d) => <Body d={d} />}</Async>
+      <Async state={state}>{(d) => <Body d={d} clientId={clientId} />}</Async>
     </>
   );
 }
 
-function Body({ d }) {
+function Body({ d, clientId }) {
   const m = d.metrics;
+  const only = clientId ? `&clientId=${clientId}` : '';
   return (
     <>
       <div className="stats">
-        <Stat icon="clients" label="Total clients" value={m.totalClients} to={`${BASE}/clients`} />
-        <Stat icon="success" label="Active clients" value={m.activeClients} to={`${BASE}/clients?status=active`} />
-        <Stat icon="services" label="Active services" value={m.activeServices} to={`${BASE}/services`} />
-        <Stat icon="warning" label="Renewals due today" value={m.dueToday} to={`${BASE}/renewals?window=today`} />
-        <Stat icon="deadline" label="Due in 7 days" value={m.dueIn7Days} to={`${BASE}/renewals?window=7`} />
-        <Stat icon="calendar" label="Due in 30 days" value={m.dueIn30Days} to={`${BASE}/renewals?window=30`} />
-        <Stat icon="error" label="Overdue renewals" value={m.overdue} to={`${BASE}/renewals?window=overdue`} />
+        {!clientId && <Stat icon="clients" label="Total clients" value={m.totalClients} to={`${BASE}/clients`} />}
+        {!clientId && <Stat icon="success" label="Active clients" value={m.activeClients} to={`${BASE}/clients?status=active`} />}
+        <Stat icon="services" label="Active services" value={m.activeServices} to={clientId ? `${BASE}/services?clientId=${clientId}` : `${BASE}/services`} />
+        <Stat icon="warning" label="Renewals due today" value={m.dueToday} to={`${BASE}/renewals?window=today${only}`} />
+        <Stat icon="deadline" label="Due in 7 days" value={m.dueIn7Days} to={`${BASE}/renewals?window=7${only}`} />
+        <Stat icon="calendar" label="Due in 30 days" value={m.dueIn30Days} to={`${BASE}/renewals?window=30${only}`} />
+        <Stat icon="error" label="Overdue renewals" value={m.overdue} to={`${BASE}/renewals?window=overdue${only}`} />
         <Stat icon="renew" label="Renewed this month" value={m.renewedThisMonth} />
         <Stat icon="price" label="Upcoming renewal amount (30 days)" value={moneyList(m.upcomingAmount)} small />
         <Stat icon="payments" label="Outstanding renewal amount" value={moneyList(m.outstandingAmount)} small />
