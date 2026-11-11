@@ -311,6 +311,12 @@ def _key_id(v: str) -> str:
     return v
 
 
+class AppConfigBody(BaseModel):
+    """name -> new value. An empty string (or null) forgets the saved value so the server environment applies again.
+    A secret left out of `values` is kept as it is."""
+    values: dict[Annotated[str, StringConstraints(max_length=40)], Optional[Annotated[str, StringConstraints(max_length=500)]]]
+
+
 class RazorpayBody(BaseModel):
     keyId: Annotated[str, StringConstraints(strip_whitespace=True), AfterValidator(lambda v: _key_id(v))]
     keySecret: Optional[Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]] = None

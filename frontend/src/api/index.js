@@ -217,6 +217,9 @@ export const platform = {
   saveRazorpay: (b) => opHttp.put('/config/razorpay', b).then(unwrap),
   removeRazorpay: () => opHttp.delete('/config/razorpay').then(unwrap),
   testRazorpay: () => opHttp.post('/config/razorpay/test').then(unwrap),
+  appConfig: () => opHttp.get('/config/app').then(unwrap),
+  saveAppConfig: (values) => opHttp.put('/config/app', { values }).then(unwrap),
+  testSmtp: () => opHttp.post('/config/app/test-smtp').then(unwrap),
 };
 
 /** Platform admin: plans, country pricing, subscriptions, transactions, webhooks, settings. */

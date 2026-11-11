@@ -16,6 +16,7 @@ from app.database.session import pool, query, with_tx
 from app.middleware.auth import OperatorCtx, require_operator
 from app.middleware.rate_limit import client_ip
 from app.schemas import platform as S
+from app.services import runtime_settings as rs
 from app.services.audit import audit
 from app.services.entitlements import (DEFAULT_BILLING_SETTINGS, FEATURES, LIMITS, SUBSCRIPTION_SQL, access_for,
                                        billing_settings, normalize_features, normalize_limits, plan_highlights)
@@ -33,6 +34,7 @@ from app.utils.validation import UuidPath, query_params
 CodePath = Annotated[str, Path(pattern=r"^[A-Za-z]{2}$")]
 router = APIRouter(prefix="/billing", tags=["platform-billing"])
 razorpay_router = APIRouter(prefix="/config/razorpay", tags=["platform-config"])
+app_config_router = APIRouter(prefix="/config/app", tags=["platform-config"])
 
 
 def _exp(c):
@@ -744,3 +746,39 @@ def rz_test():
         raise AppError(501, "NOT_SUPPORTED", "This provider cannot test keys.")
     provider.check_credentials()
     return ok({"ok": True, "keyId": c["keyId"], "mode": mode_of(c["keyId"]), "source": c["source"]})
+
+
+# ------------------------------------------------------------------ application settings (/platform-admin/config/app)
+def _app_status() -> dict:
+    rows = query("SELECT updated_at FROM system_settings WHERE key = $1", [rs.SETTINGS_KEY]).rows
+    return {"fields": rs.describe(), "encryptionConfigured": encryption_available(), "updatedAt": rows[0]["updated_at"] if rows else None}
+
+
+@app_config_router.get("")
+def app_cfg_get():
+    rs.invalidate()
+    return ok(_app_status())
+
+
+@app_config_router.put("")
+def app_cfg_save(request: Request, body: S.AppConfigBody, op: OperatorCtx = Depends(require_operator)):
+    if any(rs.FIELDS.get(k, {}).get("secret") and v for k, v in body.values.items()) and not encryption_available():
+        raise AppError(503, "ENCRYPTION_NOT_CONFIGURED", "Set SETTINGS_ENCRYPTION_KEY in the backend environment, restart the API, then save the password. It protects secrets in the database.")
+
+    def run(db):
+        names = rs.apply_changes(db, body.values)
+        # the audit entry names what changed, never a value
+        audit(db, actor_operator_id=op.operator.id, action="platform.app_config_updated", entity_type="system_settings", entity_id=rs.SETTINGS_KEY, ip=client_ip(request),
+              metadata={"changed": names})
+    with_tx(run)
+    return ok(_app_status())
+
+
+@app_config_router.post("/test-smtp")
+def app_cfg_test_smtp():
+    """Connects and signs in to the mail server with the saved settings. Sends no email."""
+    from app.notifications.mailer import check_smtp
+    try:
+        return ok(check_smtp())
+    except Exception as e:  # noqa: BLE001
+        raise bad_request(f"The mail server did not accept the settings: {e}")

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { RazorpaySettings } from './RazorpaySettings.jsx';
+import { AppSettings } from './AppSettings.jsx';
 import { OnboardingSettings } from './PlatformOnboarding.jsx';
 import { ReminderEmailsSettings } from './ReminderEmailsSettings.jsx';
 import { Tabs } from '../clients/shared.jsx';
@@ -192,6 +193,7 @@ export function PlatformAudit() {
 
 const CONFIG_TABS = [
   { value: 'payments', label: 'Payments' },
+  { value: 'server', label: 'Server & email' },
   { value: 'defaults', label: 'Defaults' },
   { value: 'welcome', label: 'Welcome & getting started' },
   { value: 'emails', label: 'Reminder emails' },
@@ -227,6 +229,7 @@ export function PlatformConfig() {
       <PageHeader icon="config" title="System configuration" subtitle="Settings that apply to the whole platform" />
       <Tabs label="System configuration sections" tabs={CONFIG_TABS} value={tab} onChange={pick} />
       {tab === 'payments' && <RazorpaySettings />}
+      {tab === 'server' && <AppSettings />}
       {tab === 'defaults' && <Async state={state}>{(c) => (
         <div className="grid grid-2">
           <Card icon="categories" title="Default categories">

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from app.core.config import env
+from app.services import runtime_settings as rs
 from app.core.errors import AppError, bad_request, conflict, email_not_verified, unauthorized
 from app.core.security import hash_password, random_token, sha256, verify_password
 from app.database.session import pool, query, with_tx
@@ -161,7 +161,7 @@ def create_session(user_id, ip, user_agent):
     query(
         """INSERT INTO sessions(user_id, token_hash, csrf_token, ip, user_agent, expires_at)
      VALUES ($1,$2,$3,$4,$5, now() + make_interval(days => $6))""",
-        [user_id, sha256(token), csrf, ip, user_agent[:300] if user_agent else None, env.SESSION_TTL_DAYS],
+        [user_id, sha256(token), csrf, ip, user_agent[:300] if user_agent else None, int(rs.get("SESSION_TTL_DAYS"))],
     )
     return {"token": token, "csrf": csrf}
 

@@ -14,6 +14,7 @@ from app.core.config import env
 from app.core.errors import AppError
 from app.database.session import pool
 from app.middleware.errors import SECURITY_HEADERS, install_error_handlers
+from app.services import runtime_settings as rs
 from app.utils.http import JSONResp, ok
 
 
@@ -23,6 +24,22 @@ class SecurityHeaders(BaseHTTPMiddleware):
         for k, v in SECURITY_HEADERS.items():
             res.headers.setdefault(k, v)
         return res
+
+
+class DynamicCORS:
+    """CORS whose allowed origins are read per request (System configuration), so changing them needs no restart."""
+    def __init__(self, app):
+        self.app, self._key, self._inner = app, None, None
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        origins = tuple(rs.cors_origins())
+        if origins != self._key:
+            self._inner = CORSMiddleware(self.app, allow_origins=list(origins), allow_credentials=True,
+                                         allow_methods=["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE"], allow_headers=["*"])
+            self._key = origins
+        return await self._inner(scope, receive, send)
 
 
 def create_app() -> FastAPI:
@@ -35,8 +52,7 @@ def create_app() -> FastAPI:
         default_response_class=JSONResp,
     )
     app.add_middleware(SecurityHeaders)
-    app.add_middleware(CORSMiddleware, allow_origins=env.cors_origins, allow_credentials=True,
-                       allow_methods=["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE"], allow_headers=["*"])
+    app.add_middleware(DynamicCORS)
     install_error_handlers(app)
 
     root = APIRouter(prefix=base)

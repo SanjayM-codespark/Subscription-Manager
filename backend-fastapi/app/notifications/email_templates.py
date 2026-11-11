@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 
-from app.core.config import env
+from app.services import runtime_settings as rs
 
 _ENT = {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}
 
@@ -38,7 +38,7 @@ def _build(subject: str, paragraphs: list[str], cta=None, steps: list[str] | Non
 
 
 def link(path: str) -> str:
-    return f"{env.APP_URL}{path}"
+    return f"{rs.get('APP_URL')}{path}"
 
 
 def verify_email(name, token):

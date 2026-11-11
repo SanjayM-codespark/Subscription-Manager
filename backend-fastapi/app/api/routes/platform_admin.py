@@ -19,6 +19,7 @@ from app.database.session import pool, query, with_tx
 from app.middleware.auth import (OPERATOR_COOKIE, OperatorCtx, require_operator, require_operator_pw)
 from app.middleware.rate_limit import auth_limiter, client_ip, sensitive_limiter
 from app.schemas import platform as S
+from app.services import runtime_settings as rs
 from app.services.audit import audit
 from app.utils.http import created, ok
 from app.utils.pagination import like_pattern, order_by, page_rows
@@ -41,7 +42,7 @@ def _public_operator(o) -> dict:
 
 def _op_cookie(res, token: str) -> None:
     res.set_cookie(OPERATOR_COOKIE, token, httponly=True, samesite="strict",
-                   secure=(env.COOKIE_SECURE == "true") if env.COOKIE_SECURE else env.is_prod, path="/", max_age=OPERATOR_SESSION_HOURS * 3600)
+                   secure=rs.cookie_secure(), path="/", max_age=OPERATOR_SESSION_HOURS * 3600)
 
 
 _AUDIT_OP = "INSERT INTO audit_logs(actor_operator_id, action, entity_type, entity_id, ip) VALUES ($1::uuid,$3,'operator',$1::text,$2)"
@@ -121,6 +122,7 @@ router.include_router(auth_router)
 protected = APIRouter(dependencies=[Depends(require_operator)])
 protected.include_router(billing_admin.router)
 protected.include_router(billing_admin.razorpay_router)
+protected.include_router(billing_admin.app_config_router)
 
 USER_SORTS = {"id": "seq_no", "email": "lower(email)", "name": "lower(full_name)", "status": "status", "lastLogin": "last_login_at", "created": "created_at"}
 WORKSPACE_SORTS = {"id": "w.display_no", "name": "lower(w.name)", "status": "w.status", "members": "members", "renewals": "renewals", "created": "w.created_at"}

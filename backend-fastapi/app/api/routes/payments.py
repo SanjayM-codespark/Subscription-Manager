@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Request
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response
 
-from app.core.config import env
+from app.services import runtime_settings as rs
 from app.core.errors import AppError
 from app.middleware.auth import AuthCtx, require_auth
 from app.middleware.rate_limit import client_ip
@@ -42,7 +42,7 @@ async def save_receipt(workspaceId: UuidPath, paymentId: UuidPath, request: Requ
     body = None
     if ctype in svc.RECEIPT_TYPES:
         body = await request.body()
-        if len(body) > env.MAX_UPLOAD_MB * 1024 * 1024:
+        if len(body) > int(rs.get("MAX_UPLOAD_MB")) * 1024 * 1024:
             raise AppError(413, "PAYLOAD_TOO_LARGE", "Request too large")
     await run_in_threadpool(svc.save_receipt, ws, auth.user, paymentId, body, client_ip(request))
     return ok({"saved": True})

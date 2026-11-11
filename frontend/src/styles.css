@@ -100,6 +100,8 @@ a { color: var(--primary); text-decoration: none; } a:hover { text-decoration: u
 .row { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; } .row-between { justify-content: space-between; }
 .stack { display: grid; gap: .9rem; }
 .list { list-style: none; margin: 0; padding: 0; } .list li { display: flex; justify-content: space-between; gap: 1rem; padding: .6rem 0; border-bottom: 1px solid var(--border); } .list li:last-child { border: 0; }
+/* a status badge placed straight in a row keeps its own height instead of stretching to the row's two lines */
+.list li > .badge { align-self: center; flex-shrink: 0; }
 .kv { display: grid; grid-template-columns: 160px 1fr; gap: .5rem 1rem; margin: 0; } .kv dt { color: var(--muted); } .kv dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 560px) { .kv { grid-template-columns: 1fr; } }
 

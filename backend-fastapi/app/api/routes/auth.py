@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
 
-from app.core.config import env
+from app.services import runtime_settings as rs
 from app.middleware.auth import SESSION_COOKIE, AuthCtx, require_auth
 from app.middleware.rate_limit import auth_limiter, client_ip, sensitive_limiter
 from app.schemas.auth import (ChangePasswordBody, DeactivateBody, EmailBody, LoginBody, ProfileBody, RegisterBody,
@@ -22,8 +22,8 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 def _set_cookie(res, token: str) -> None:
     res.set_cookie(SESSION_COOKIE, token, httponly=True, samesite="lax",
-                   secure=(env.COOKIE_SECURE == "true") if env.COOKIE_SECURE else env.is_prod,
-                   path="/", max_age=env.SESSION_TTL_DAYS * 86400)
+                   secure=rs.cookie_secure(),
+                   path="/", max_age=int(rs.get("SESSION_TTL_DAYS")) * 86400)
 
 
 def _clear_cookie(res) -> None:

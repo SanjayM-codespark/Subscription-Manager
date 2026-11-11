@@ -7,9 +7,38 @@ from typing import Any
 
 from app.core.config import env
 from app.core.logging import logger
+from app.services import runtime_settings as rs
 
 # In tests every message lands here instead of leaving the process.
 outbox: list[dict] = []
+
+
+def _connect(host: str, port: int, user, password, timeout: int):
+    server: smtplib.SMTP = smtplib.SMTP_SSL(host, port, timeout=timeout) if port == 465 else smtplib.SMTP(host, port, timeout=timeout)
+    try:
+        if port != 465:
+            try:
+                server.starttls()
+            except smtplib.SMTPNotSupportedError:
+                pass
+        if user:
+            server.login(user, password or "")
+    except Exception:
+        try:
+            server.quit()
+        except Exception:
+            pass
+        raise
+    return server
+
+
+def check_smtp() -> dict:
+    """Connects and authenticates with the SMTP settings in force (saved in the admin screen, else .env). Sends nothing."""
+    host, port = rs.get("SMTP_HOST"), int(rs.get("SMTP_PORT") or 587)
+    if not host:
+        raise ValueError("SMTP host is not set")
+    _connect(host, port, rs.get("SMTP_USER"), rs.get("SMTP_PASS"), 10).quit()
+    return {"host": host, "port": port, "from": rs.get("MAIL_FROM")}
 
 
 def send_mail(*, to: str, subject: str, html: str, text: str) -> dict[str, Any]:
@@ -17,28 +46,19 @@ def send_mail(*, to: str, subject: str, html: str, text: str) -> dict[str, Any]:
     if env.NODE_ENV == "test":
         outbox.append({"to": to, "subject": subject, "html": html, "text": text})
         return {"provider": "test"}
-    if not env.SMTP_HOST:
+    host = rs.get("SMTP_HOST")
+    if not host:
         logger.warning("SMTP not configured: email NOT sent (logged only) to=%s subject=%s", to, subject)
         return {"provider": "log-only", "delivered": False}
     msg = EmailMessage()
-    msg["From"] = env.MAIL_FROM
+    msg["From"] = rs.get("MAIL_FROM")
     msg["To"] = to
     msg["Subject"] = subject
     msg["Message-ID"] = make_msgid()
     msg.set_content(text)
     msg.add_alternative(html, subtype="html")
-    if env.SMTP_PORT == 465:
-        server: smtplib.SMTP = smtplib.SMTP_SSL(env.SMTP_HOST, env.SMTP_PORT, timeout=15)
-    else:
-        server = smtplib.SMTP(env.SMTP_HOST, env.SMTP_PORT, timeout=15)
+    server = _connect(host, int(rs.get("SMTP_PORT") or 587), rs.get("SMTP_USER"), rs.get("SMTP_PASS"), 15)
     try:
-        if env.SMTP_PORT != 465:
-            try:
-                server.starttls()
-            except smtplib.SMTPNotSupportedError:
-                pass
-        if env.SMTP_USER:
-            server.login(env.SMTP_USER, env.SMTP_PASS or "")
         server.send_message(msg)
     finally:
         try:

@@ -5,7 +5,7 @@ import re
 from datetime import date
 from decimal import Decimal
 
-from app.core.config import env
+from app.services import runtime_settings as rs
 from app.notifications.email_templates import esc
 
 
@@ -116,4 +116,4 @@ def text_to_html(subject: str, text: str, cta=None) -> str:
 
 
 def app_link(path: str) -> str:
-    return f"{env.APP_URL}{path}"
+    return f"{rs.get('APP_URL')}{path}"
