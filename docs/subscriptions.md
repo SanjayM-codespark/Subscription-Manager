@@ -64,7 +64,7 @@ Only features that exist in the application are listed. "Expanded history" and "
 features because the application has one history view and one dashboard, so there is nothing to withhold.
 The numbers and feature flags live in `subscription_plans.limits` / `.features`; the meaning of each key is defined once in
 `backend/src/services/entitlements.js`, and the pricing cards are generated from the stored values.
-No free trial: the business rules do not define one.
+Free trials are optional per plan and described in `docs/free-trials.md`.
 
 ### Starting prices (placeholders to be confirmed by the business)
 

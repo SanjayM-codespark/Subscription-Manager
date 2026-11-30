@@ -96,23 +96,27 @@ def internal_reminder(c: dict, content=None) -> dict:
 
 
 def text_to_html(subject: str, text: str, cta=None) -> str:
-    """Wraps stored plain text in the branded email shell. Lines starting with '- ' become a list."""
-    blocks = re.split(r"\n{2,}", str(text))
-    parts = []
+    """Wraps stored plain text in the branded email shell. Lines starting with '- ' become a list; when every line reads
+    "Label: value" (the service details) they become a details panel instead."""
+    from app.notifications import email_layout as L
+    blocks = re.split(r"\n{2,}", str(text).strip())
+    parts, first = [], ""
     for b in blocks:
         lines = b.split("\n")
         if lines and all(l.startswith("- ") for l in lines):
-            parts.append('<ul style="color:#374151;padding-left:18px">' + "".join(f"<li>{esc(l[2:])}</li>" for l in lines) + "</ul>")
+            items = [l[2:] for l in lines]
+            pairs = [i.split(": ", 1) for i in items]
+            if all(len(x) == 2 and x[0].strip() for x in pairs):
+                parts.append(L.details_table([(k.strip(), v.strip()) for k, v in pairs]))
+            else:
+                parts.append(L.bullet_list([esc(i) for i in items]))
         else:
-            parts.append('<p style="color:#374151;margin:0 0 12px">' + "<br>".join(esc(l) for l in lines) + "</p>")
-    button = (f'<p style="margin:24px 0"><a href="{esc(cta["url"])}" style="background:#D71920;color:#fff;padding:10px 18px;'
-              f'border-radius:6px;text-decoration:none">{esc(cta["label"])}</a></p>') if cta else ""
-    return (
-        '<!doctype html><html><body style="font-family:Montserrat,Arial,sans-serif;background:#f4f6f8;padding:24px">\n'
-        '<div style="max-width:560px;margin:auto;background:#fff;border-radius:8px;padding:24px">\n'
-        f'<h2 style="margin-top:0;color:#1f2937;font-size:18px">{esc(subject)}</h2>{"".join(parts)}{button}\n'
-        "</div></body></html>"
-    )
+            parts.append(L.paragraph("<br>".join(esc(l) for l in lines)))
+            first = first or b
+    # staff (who get a button into the app) are told why; a client's mail is a reminder sent on the company's behalf
+    reason = (f"You are receiving this email because you are a member of the {L.brand_name()} team." if cta
+              else f"This is a renewal reminder sent to you by {L.brand_name()}. If it reached you by mistake, please let us know.")
+    return L.render(subject, "".join(parts), cta, preheader=first or subject, reason=reason)
 
 
 def app_link(path: str) -> str:

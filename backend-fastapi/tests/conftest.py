@@ -24,6 +24,10 @@ if "TEST_DATABASE_URL" not in os.environ:
     with psycopg.connect(_ADMIN, autocommit=True) as _c:
         _c.execute(f"DROP DATABASE IF EXISTS {_DB} WITH (FORCE)")
         _c.execute(f"CREATE DATABASE {_DB}")
+    # the migrations assume these extensions already exist (a hosting panel installs them); the disposable database needs them too
+    with psycopg.connect(_ADMIN.rsplit("/", 1)[0] + "/" + _DB, autocommit=True) as _c:
+        _c.execute("CREATE EXTENSION IF NOT EXISTS pgcrypto")
+        _c.execute("CREATE EXTENSION IF NOT EXISTS citext")
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

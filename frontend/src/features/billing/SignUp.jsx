@@ -40,6 +40,8 @@ export function RegisterPage() {
   if (params.get('invite')) return <InviteRegisterPage />;
   const plan = params.get('plan');
   if (!plan) return <Navigate to="/#pricing" replace />;
+  // Start Free Trial: the page only asks for it, the server decides whether the plan really offers one
+  if (params.get('trial') === '1') return <TrialSignUp planCode={plan} />;
   return <PaidSignUp planCode={plan} />;
 }
 
@@ -191,6 +193,121 @@ function PaidSignUp({ planCode }) {
               <small className="muted">You will pay securely with Razorpay. Your account is created and activated only after the payment is confirmed.</small>
             </form>
           )}
+        </div>
+      </div>
+    </CheckoutShell>
+  );
+}
+
+function TrialSummary({ plan, price, market }) {
+  return (
+    <aside className="checkout-summary" aria-label="Free trial summary">
+      <h2>Your free trial</h2>
+      <dl className="kv">
+        <dt>Plan</dt><dd><strong>{plan.name}</strong></dd>
+        <dt>Free trial</dt><dd><strong>{plan.trial.days} {plan.trial.days === 1 ? 'day' : 'days'}</strong></dd>
+        <dt>Due today</dt><dd><strong className="checkout-total">{formatMinor(0, price.currency, price.exponent)}</strong> <span className="muted">{price.currency}</span></dd>
+        <dt>Country</dt><dd>{market.name}</dd>
+        <dt>After the trial</dt><dd>{formatMinor(price.totalMinor, price.currency, price.exponent)} <span className="muted">{price.currency} · {intervalAdj(price.interval).toLowerCase()}</span></dd>
+      </dl>
+      <TaxNote price={{ ...price, taxLabel: market.taxLabel, taxNote: market.taxNote, taxRatePercent: market.taxRatePercent }} />
+      <p className="muted checkout-fine">No payment details are needed and nothing is charged automatically. When the trial ends, upgrade to the paid plan to continue.</p>
+    </aside>
+  );
+}
+
+/** Start Free Trial: registration only. No payment, no Razorpay; the trial starts when the email address is verified. */
+function TrialSignUp({ planCode }) {
+  const [params] = useSearchParams();
+  const interval = params.get('interval') === 'year' ? 'year' : 'month';
+  const { country, detecting } = useCountry(params.get('country'));
+  const pricing = useAsync(() => (detecting ? Promise.resolve(null) : billing.pricing(country)), [country, detecting]);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [problem, setProblem] = useState('');
+  const [done, setDone] = useState(null);
+  const { register, handleSubmit, setError: setFieldError, formState: { errors, isSubmitting } } = useForm({ resolver: zodResolver(schema) });
+
+  const plan = pricing.data?.plans.find((p) => p.code === planCode);
+  const price = plan?.prices[interval];
+  const market = pricing.data?.market;
+  const paidLink = `/register?plan=${planCode}&interval=${interval}&country=${market?.countryCode ?? params.get('country') ?? ''}`;
+
+  const submit = async (v) => {
+    setError(''); setNotice(''); setProblem('');
+    if (!price || !market) return;
+    try {
+      const r = await billing.registerTrial({
+        planCode, interval, countryCode: market.countryCode, expectedTotalMinor: price.totalMinor, expectedCurrency: price.currency,
+        fullName: v.fullName, email: v.email, phone: v.phone, password: v.password, confirmPassword: v.confirm, acceptTerms: v.accept,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+      });
+      setDone(r);
+    } catch (e) {
+      const err = apiError(e);
+      if (err.code === 'EMAIL_EXISTS' || err.code === 'TRIAL_ALREADY_USED' || err.code === 'TRIAL_NOT_AVAILABLE') { setProblem(err.code); setError(err.message); return; }
+      if (err.code === 'PRICE_CHANGED') { setNotice(`${err.message} The new price is ${formatMinor(err.fields.quote.totalMinor, err.fields.quote.currency, err.fields.quote.exponent)}.`); pricing.reload(); return; }
+      let mapped = false;
+      for (const [field, message] of Object.entries(err.fields || {})) { if (field !== '_' && typeof message === 'string') { setFieldError(SERVER_FIELD[field] ?? field, { message }); mapped = true; } }
+      if (!mapped) setError(err.message);
+    }
+  };
+
+  if (done) {
+    return (
+      <CheckoutShell title="Check your email">
+        <div className="stack">
+          <p className="form-success" role="status"><Icon name="success" />Your account is ready. Your {done.trialDays}-day free trial starts as soon as you verify your email.</p>
+          <p>We sent a verification link to <strong>{done.email}</strong>. Open it, then sign in. Nothing has been charged.</p>
+          <Link className="btn btn-primary" to="/login"><Icon name="signin" />Go to Login</Link>
+        </div>
+      </CheckoutShell>
+    );
+  }
+  if (detecting || (pricing.loading && !pricing.data)) return <CheckoutShell title="Start your free trial"><Spinner /></CheckoutShell>;
+  if (pricing.error) return <CheckoutShell title="Start your free trial"><EmptyState icon="error" title="Could not load the plan" text={pricing.error} action={<Button variant="secondary" icon="retry" onClick={pricing.reload}>Try again</Button>} /></CheckoutShell>;
+  if (!plan || !price || !market) {
+    return (
+      <CheckoutShell title="Start your free trial">
+        <EmptyState icon="plans" title="That plan is not available" text="It may have been withdrawn or has no price in this country. Choose a plan again." action={<a className="btn btn-primary" href={`${import.meta.env.BASE_URL}#pricing`}>See plans</a>} />
+      </CheckoutShell>
+    );
+  }
+  if (!plan.trial) {
+    return (
+      <CheckoutShell title="Start your free trial">
+        <EmptyState icon="trial" title={`${plan.name} has no free trial in ${market.name}`} text="You can subscribe to it instead." action={<Link className="btn btn-primary" to={paidLink}><Icon name="card" />Subscribe to {plan.name}</Link>} />
+      </CheckoutShell>
+    );
+  }
+
+  return (
+    <CheckoutShell title="Start your free trial" footer={<>Already have an account? <Link to="/login">Sign in</Link></>}>
+      <div className="checkout-grid">
+        <TrialSummary plan={plan} price={{ ...price, interval }} market={market} />
+        <div>
+          {pricing.data.fallbackUsed && <p className="form-notice" role="status"><Icon name="info" />We do not have prices for {pricing.data.requestedCountry} yet, so these are {market.name} prices.</p>}
+          {notice && <p className="form-notice" role="status"><Icon name="info" />{notice}</p>}
+          {error && (
+            <div className="form-error" role="alert">
+              {error}{' '}
+              {problem === 'EMAIL_EXISTS' && <Link to="/login">Sign in</Link>}
+              {(problem === 'TRIAL_ALREADY_USED' || problem === 'TRIAL_NOT_AVAILABLE') && <Link to={paidLink}>Subscribe to {plan.name}</Link>}
+            </div>
+          )}
+          <form className="stack" onSubmit={handleSubmit(submit)} noValidate>
+            <Field label="Full name" autoComplete="name" error={errors.fullName?.message} {...register('fullName')} />
+            <Field label="Email" type="email" autoComplete="email" error={errors.email?.message} {...register('email')} />
+            <Field label="Phone number" type="tel" autoComplete="tel" placeholder={`${market.callingCode ?? '+91'} 98765 43210`} hint="Include the country calling code" error={errors.phone?.message} {...register('phone')} />
+            <Field label="Password" type="password" autoComplete="new-password" hint="At least 10 characters" error={errors.password?.message} {...register('password')} />
+            <Field label="Confirm password" type="password" autoComplete="new-password" error={errors.confirm?.message} {...register('confirm')} />
+            <div>
+              <label className="checkbox"><input type="checkbox" {...register('accept')} /> I accept the <Link to="/terms" target="_blank">Terms</Link> and <Link to="/privacy" target="_blank">Privacy Policy</Link></label>
+              {errors.accept && <small className="error-text" role="alert">{errors.accept.message}</small>}
+            </div>
+            <Button type="submit" icon="trial" loading={isSubmitting}>Start {plan.trial.days}-day free trial</Button>
+            <small className="muted">No card or payment details. We email you a link to verify your address; your trial starts when you use it.</small>
+          </form>
         </div>
       </div>
     </CheckoutShell>

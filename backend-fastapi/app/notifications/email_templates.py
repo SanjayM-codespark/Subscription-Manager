@@ -4,35 +4,25 @@ from datetime import date, datetime, timezone
 
 from app.services import runtime_settings as rs
 
-_ENT = {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}
+from app.notifications import email_layout as L
+from app.notifications.email_layout import esc  # noqa: F401  (client_email_templates imports esc from here)
 
 
-def esc(s) -> str:
-    return "".join(_ENT.get(c, c) for c in str(s))
+def _layout(title: str, body_html: str, cta, *, preheader: str = "", reason: str = "") -> str:
+    return L.render(title, body_html, cta, preheader=preheader, reason=reason)
 
 
-def _layout(title: str, body_html: str, cta) -> str:
-    button = ""
-    if cta:
-        button = (
-            f'<p style="margin:24px 0"><a href="{esc(cta["url"])}" style="background:#D71920;color:#fff;padding:10px 18px;'
-            f'border-radius:6px;text-decoration:none">{esc(cta["label"])}</a></p>\n'
-            f'<p style="color:#6b7280;font-size:12px">If the button does not work, open: {esc(cta["url"])}</p>'
-        )
-    return (
-        '<!doctype html><html><body style="font-family:Arial,sans-serif;background:#f4f6f8;padding:24px">\n'
-        '<div style="max-width:560px;margin:auto;background:#fff;border-radius:8px;padding:24px">\n'
-        f'<h2 style="margin-top:0;color:#1f2937">{esc(title)}</h2>{body_html}{button}\n'
-        "</div></body></html>"
-    )
-
-
-def _build(subject: str, paragraphs: list[str], cta=None, steps: list[str] | None = None) -> dict:
-    html_steps = ('<ol style="color:#374151;padding-left:20px">' + "".join(f"<li style=\"margin:0 0 6px\">{esc(x)}</li>" for x in steps) + "</ol>") if steps else ""
+def _build(subject: str, paragraphs: list[str], cta=None, steps: list[str] | None = None, *, reason: str = "", closing: str = "") -> dict:
+    """`closing` is an optional last paragraph shown after the steps and before the button (the welcome email's sign-off)."""
+    body = "".join(L.paragraph(esc(p)) for p in paragraphs)
+    if steps:
+        body += L.ordered_list([esc(x) for x in steps])
+    if closing:
+        body += L.paragraph(esc(closing))
     text_steps = "\n".join(f"{i}. {x}" for i, x in enumerate(steps, 1)) if steps else ""
     return {
         "subject": subject,
-        "html": _layout(subject, "".join(f'<p style="color:#374151">{esc(p)}</p>' for p in paragraphs) + html_steps, cta),
+        "html": _layout(subject, body, cta, preheader=paragraphs[0] if paragraphs else "", reason=reason),
         "text": "\n\n".join([p for p in [*paragraphs, text_steps, f'{cta["label"]}: {cta["url"]}' if cta else ""] if p]),
     }
 
@@ -43,24 +33,36 @@ def link(path: str) -> str:
 
 def verify_email(name, token):
     return _build("Verify your email", [f"Hi {name}, confirm your email address to finish setting up your account."],
-                  {"label": "Verify email", "url": link(f"/verify-email?token={token}")})
+                  {"label": "Verify email", "url": link(f"/verify-email?token={token}")},
+                  reason="You received this email because this address was used to create an account. If that was not you, you can ignore it.")
 
 
 def reset_password(name, token):
     return _build(
         "Reset your password",
         [f"Hi {name}, we received a request to reset your password. This link expires in 1 hour and can be used once. If you did not ask for it, ignore this email."],
-        {"label": "Reset password", "url": link(f"/reset-password?token={token}")})
+        {"label": "Reset password", "url": link(f"/reset-password?token={token}")},
+        reason="You received this email because a password reset was requested for this address. If that was not you, you can ignore it and your password stays the same.")
 
 
 def invitation(inviter, workspace, role, token):
     return _build(f"You are invited to {workspace}",
                   [f'{inviter} invited you to join "{workspace}" as {role}. The invitation expires in 7 days.'],
-                  {"label": "Accept invitation", "url": link(f"/accept-invitation?token={token}")})
+                  {"label": "Accept invitation", "url": link(f"/accept-invitation?token={token}")},
+                  reason="You received this email because someone invited this address to join a workspace. If you were not expecting it, you can ignore it.")
+
+
+def _app_path(path: str) -> str:
+    """Notification links are stored relative to the signed-in app ("/renewals/<id>"; the web app adds "/app" itself),
+    so an email needs the "/app" prefix to open the right page."""
+    p = path or "/"
+    if p == "/app" or p.startswith("/app/"):
+        return p
+    return "/app" + ("" if p == "/" else p if p.startswith("/") else "/" + p)
 
 
 def reminder(title, body, path, button="View renewal"):
-    return _build(title, [body], {"label": button, "url": link(path)})
+    return _build(title, [body], {"label": button, "url": link(_app_path(path))})
 
 
 # ---------------------------------------------------------------- subscriptions and payments
@@ -125,9 +127,32 @@ def welcome(name, *, plan, company_workspaces=False, content=None):
     steps = [f"{fill(s['title'], name=name, plan=plan)}: {fill(s['text'], name=name, plan=plan)}" if s.get("text") else fill(s["title"], name=name, plan=plan)
              for s in c["steps"]["company" if company_workspaces else "personal"]]
     paragraphs = [fill(w["intro"], name=name, plan=plan)]
-    msg = _build(fill(w["subject"], name=name, plan=plan), paragraphs, {"label": "Open Getting started", "url": link("/app/getting-started")}, steps=steps)
-    if w.get("closing", "").strip():
-        closing = fill(w["closing"], name=name, plan=plan)
-        msg["html"] = msg["html"].replace("<p style=\"margin:24px 0\"><a href", f'<p style="color:#374151">{esc(closing)}</p><p style="margin:24px 0"><a href', 1)
+    closing = fill(w["closing"], name=name, plan=plan) if w.get("closing", "").strip() else ""
+    msg = _build(fill(w["subject"], name=name, plan=plan), paragraphs, {"label": "Open Getting started", "url": link("/app/getting-started")}, steps=steps, closing=closing)
+    if closing:
         msg["text"] = msg["text"].replace("\n\nOpen Getting started:", f"\n\n{closing}\n\nOpen Getting started:", 1)
     return msg
+
+
+# ---------------------------------------------------------------- two-step sign-in
+def login_code(name, *, code, minutes):
+    return _build(f"Your sign-in code: {code}", [
+        f"Hi {name}, use this code to finish signing in: {code}",
+        f"It is valid for {minutes} minutes and can be used once. If you did not try to sign in, ignore this email and consider changing your password.",
+    ], reason="You received this email because someone entered your password on the sign-in page.")
+
+
+# ---------------------------------------------------------------- free trial
+def trial_reminder(name, *, plan, days, endsAt):
+    when = "today" if days == 0 else f"in {days} day{'' if days == 1 else 's'}"
+    return _build(f"Your {plan} free trial ends {when}", [
+        f"Hi {name}, your {plan} free trial ends {when} ({_day(endsAt)}).",
+        "Upgrade to a paid plan before then to keep adding and changing renewals and to keep your reminders running. Nothing is charged automatically: you only pay if you choose to upgrade.",
+    ], {"label": "Upgrade now", "url": link("/app/subscription")})
+
+
+def trial_ended(name, *, plan, endedAt):
+    return _build("Your free trial has ended", [
+        f"Hi {name}, your {plan} free trial ended on {_day(endedAt)}. Your data is safe and you can still view it, but you cannot add or change anything and reminders are paused.",
+        "Upgrade whenever you are ready and everything works again straight away.",
+    ], {"label": "Upgrade now", "url": link("/app/subscription")})

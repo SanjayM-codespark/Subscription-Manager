@@ -34,6 +34,15 @@ class LoginBody(BaseModel):
     password: Pw
 
 
+class OtpBody(BaseModel):
+    challenge: Tok
+    code: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^\d{6}$")]
+
+
+class OtpResendBody(BaseModel):
+    challenge: Tok
+
+
 class ResetBody(BaseModel):
     token: Tok
     password: Password

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { reports } from '../../api/index.js';
+import { reports, subscription as subscriptionApi } from '../../api/index.js';
+import { TrialCard } from '../billing/TrialCard.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { Async, Badge, Card, EmptyState, Field, PageHeader } from '../../components/common/ui.jsx';
@@ -25,10 +26,12 @@ function mergeMonths(a, b, keyA, keyB) {
 export function DashboardPage() {
   const { workspace } = useAuth();
   const state = useAsync(() => reports.dashboard(workspace.id), [workspace.id]);
+  const sub = useAsync(() => subscriptionApi.me(), []);
   return (
     <>
       <PageHeader icon="dashboard" title="Dashboard" subtitle={workspace.type === 'personal' ? 'Your personal renewals' : workspace.name}
         actions={<Link to="/app/renewals/new" className="btn btn-primary"><Icon name="add" />Add renewal</Link>} />
+      {sub.data?.subscription?.trial && <TrialCard subscription={sub.data.subscription} notices={sub.data.notices} onChanged={() => { sub.reload(); state.reload(); }} />}
       <Async state={state}>{(d) => <DashboardBody d={d} />}</Async>
     </>
   );

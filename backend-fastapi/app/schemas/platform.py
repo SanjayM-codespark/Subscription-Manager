@@ -141,6 +141,9 @@ class PlanCreate(BaseModel):
     isRecommended: bool = False
     sortOrder: int = Field(100, ge=0, le=10000)
     prices: Optional[Annotated[list[PriceRow], Field(max_length=60)]] = None
+    trialEnabled: bool = False
+    trialDays: int = Field(7, ge=1, le=365)
+    trialCountries: Optional[Annotated[list[Country2], Field(min_length=1, max_length=250)]] = None  # None = every priced market
 
     @field_validator("code")
     @classmethod
@@ -163,6 +166,9 @@ class PlanPatch(BaseModel):
     isRecommended: Optional[bool] = None
     sortOrder: Optional[int] = Field(None, ge=0, le=10000)
     prices: Optional[Annotated[list[PriceRow], Field(max_length=60)]] = None
+    trialEnabled: Optional[bool] = None
+    trialDays: Optional[int] = Field(None, ge=1, le=365)
+    trialCountries: Optional[Annotated[list[Country2], Field(min_length=1, max_length=250)]] = None  # sent as null = every priced market
 
 
 def _currency_supported(v: str) -> str:
@@ -257,7 +263,7 @@ class PricePatch(BaseModel):
     isActive: Optional[bool] = None
 
 
-SUB_STATUS = Literal["pending", "trialing", "active", "past_due", "cancelled", "expired", "payment_failed"]
+SUB_STATUS = Literal["pending", "trialing", "active", "past_due", "grace_period", "cancelled", "expired", "suspended", "payment_failed"]
 
 
 class SubsQ(_Page):
@@ -267,7 +273,7 @@ class SubsQ(_Page):
     status: Optional[SUB_STATUS] = None
     planId: Optional[Uuid] = None
     country: Optional[Country2] = None
-    model: Optional[Literal["fixed_term", "recurring", "complimentary"]] = None
+    model: Optional[Literal["fixed_term", "recurring", "complimentary", "trial"]] = None
 
 
 TX_STATUS = Literal["created", "pending", "authorized", "paid", "failed", "cancelled", "refunded", "partially_refunded"]
@@ -280,7 +286,7 @@ class TxFilters(BaseModel):
     country: Optional[Country2] = None
     currency: Optional[Cur3] = None
     userId: Optional[Uuid] = None
-    type: Optional[Literal["initial", "renewal", "plan_change"]] = None
+    type: Optional[Literal["initial", "renewal", "plan_change", "trial_conversion"]] = None
     from_: Optional[IsoDate] = Field(None, alias="from")
     to: Optional[IsoDate] = None
     sort: Optional[Literal["id", "created", "paid", "customer", "amount", "status", "plan"]] = None
@@ -303,6 +309,33 @@ class BillingSettingsBody(BaseModel):
     expiryReminderDays: Annotated[list[Annotated[int, Field(ge=1, le=60)]], Field(min_length=0, max_length=5)]
     pendingRegistrationHours: int = Field(ge=1, le=168)
     unsupportedCountryBehavior: Literal["fallback", "unavailable"]
+    trialGraceDays: int = Field(0, ge=0, le=30)
+    trialAfterGrace: Literal["expired", "suspended"] = "expired"
+    trialReminderDays: Annotated[list[Annotated[int, Field(ge=1, le=60)]], Field(min_length=0, max_length=5)] = [7, 3, 1]
+    trialPostExpiryDays: Annotated[list[Annotated[int, Field(ge=1, le=60)]], Field(min_length=0, max_length=3)] = [3]
+
+
+class TrialsQ(_Page):
+    sort: Optional[Literal["id", "customer", "plan", "status", "started", "ends", "registered"]] = None
+    order: Optional[Order] = None
+    q: Optional[Q100] = None
+    status: Optional[Literal["pending", "trialing", "grace_period", "expired", "suspended", "cancelled", "converted"]] = None
+    planId: Optional[Uuid] = None
+    country: Optional[Country2] = None
+    registeredFrom: Optional[IsoDate] = None
+    registeredTo: Optional[IsoDate] = None
+    expiresFrom: Optional[IsoDate] = None
+    expiresTo: Optional[IsoDate] = None
+
+
+class TrialExtendBody(BaseModel):
+    days: int = Field(ge=1, le=90)
+    reason: trimmed(5, 500)
+
+
+class TrialHoldBody(BaseModel):
+    action: Literal["suspend", "cancel", "resume"]
+    reason: trimmed(5, 500)
 
 
 def _key_id(v: str) -> str:
@@ -315,6 +348,11 @@ class AppConfigBody(BaseModel):
     """name -> new value. An empty string (or null) forgets the saved value so the server environment applies again.
     A secret left out of `values` is kept as it is."""
     values: dict[Annotated[str, StringConstraints(max_length=40)], Optional[Annotated[str, StringConstraints(max_length=500)]]]
+
+
+class EmailLogoBody(BaseModel):
+    contentType: Literal["image/png", "image/jpeg"]
+    data: Annotated[str, StringConstraints(min_length=16, max_length=800_000)]  # base64 of an image of at most 500 KB
 
 
 class RazorpayBody(BaseModel):
@@ -391,10 +429,11 @@ class ReminderEmailsBody(BaseModel):
     reminder: ReminderMail
     client: ClientMail
     internal: ClientMail
+    invoice: Optional[ClientMail] = None   # older admin screens send only the first three; the default wording applies
 
 
 class ReminderEmailPreview(BaseModel):
-    kind: Literal["reminder", "client", "internal"]
+    kind: Literal["reminder", "client", "internal", "invoice"]
     subject: Annotated[str, StringConstraints(max_length=200)]
     body: Annotated[str, StringConstraints(max_length=4000)]
     button: Optional[Annotated[str, StringConstraints(max_length=60)]] = None

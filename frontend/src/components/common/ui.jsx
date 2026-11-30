@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from './Icon.jsx';
 
 /** `icon` is an icon concept name from Icon.jsx; icon-only buttons must pass aria-label. */
@@ -137,7 +138,9 @@ export function Modal({ title, onClose, children, footer, wide }) {
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('keydown', onKey); prev?.focus?.(); };
   }, []);
-  return (
+  // Rendered into <body>: a modal opened from inside the sidebar or top bar would otherwise sit in that element's stacking
+  // context and the page's charts and cards would paint over it.
+  const dialog = (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${wide ? 'modal-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>
         <header><h2>{title}</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="Close" title="Close"><Icon name="close" /></button></header>
@@ -146,6 +149,7 @@ export function Modal({ title, onClose, children, footer, wide }) {
       </div>
     </div>
   );
+  return typeof document === 'undefined' ? dialog : createPortal(dialog, document.body);
 }
 
 export function ConfirmDialog({ title, message, confirmLabel = 'Confirm', danger, loading, onConfirm, onClose }) {

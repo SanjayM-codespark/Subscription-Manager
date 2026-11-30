@@ -6,6 +6,8 @@ const ws = (id) => `/workspaces/${id}`;
 export const auth = {
   register: (b) => http.post('/auth/register', b).then(unwrap),
   login: (b) => http.post('/auth/login', b).then(unwrap),
+  verifyOtp: (b) => http.post('/auth/login/verify-otp', b).then(unwrap),
+  resendOtp: (b) => http.post('/auth/login/resend-otp', b).then(unwrap),
   logout: () => http.post('/auth/logout').then(unwrap),
   me: () => http.get('/auth/me').then(unwrap),
   verifyEmail: (token) => http.post('/auth/verify-email', { token }).then(unwrap),
@@ -156,11 +158,36 @@ export const business = {
   },
 };
 
+/** Invoice Management (company workspaces): invoices for client renewals, their PDFs, emails and payments. */
+export const invoices = {
+  list: (id, p) => http.get(`${ws(id)}/invoices`, { params: clean(p) }).then(page),
+  get: (id, iid) => http.get(`${ws(id)}/invoices/${iid}`).then(unwrap),
+  billableTerms: (id, clientId) => http.get(`${ws(id)}/invoices/billable-terms`, { params: { clientId } }).then(unwrap),
+  create: (id, b) => http.post(`${ws(id)}/invoices`, b).then(unwrap),
+  fromTerm: (id, termId, issue = false) => http.post(`${ws(id)}/service-renewals/${termId}/invoice`, { issue }).then(unwrap),
+  update: (id, iid, b) => http.patch(`${ws(id)}/invoices/${iid}`, b).then(unwrap),
+  issue: (id, iid) => http.post(`${ws(id)}/invoices/${iid}/issue`).then(unwrap),
+  cancel: (id, iid, reason) => http.post(`${ws(id)}/invoices/${iid}/cancel`, { reason }).then(unwrap),
+  send: (id, iid, recipients) => http.post(`${ws(id)}/invoices/${iid}/send`, recipients?.length ? { recipients } : {}).then(unwrap),
+  pay: (id, iid, b) => http.post(`${ws(id)}/invoices/${iid}/payments`, b).then(unwrap),
+  uploadProof: (id, iid, pid, file) => http.put(`${ws(id)}/invoices/${iid}/payments/${pid}/attachment`, file, { headers: { 'Content-Type': file.type } }).then(unwrap),
+  proofBlob: (id, iid, pid) => http.get(`${ws(id)}/invoices/${iid}/payments/${pid}/attachment`, { responseType: 'blob' }).then((r) => r.data),
+  pdfBlob: (id, iid) => http.get(`${ws(id)}/invoices/${iid}/pdf`, { params: { disposition: 'attachment' }, responseType: 'blob' }).then((r) => r.data),
+  /** Same-origin address of the PDF, for the preview frame (the session cookie authenticates it). */
+  pdfUrl: (id, iid) => `${http.defaults.baseURL}${ws(id)}/invoices/${iid}/pdf?disposition=inline`,
+  settings: (id) => http.get(`${ws(id)}/invoice-settings`).then(unwrap),
+  saveSettings: (id, b) => http.put(`${ws(id)}/invoice-settings`, b).then(unwrap),
+  uploadImage: (id, kind, file) => http.put(`${ws(id)}/invoice-settings/${kind}`, file, { headers: { 'Content-Type': file.type } }).then(unwrap),
+  removeImage: (id, kind) => http.delete(`${ws(id)}/invoice-settings/${kind}`).then(unwrap),
+  imageUrl: (id, kind, v) => `${http.defaults.baseURL}${ws(id)}/invoice-settings/${kind}?v=${encodeURIComponent(v ?? '')}`,
+};
+
 /** Pricing, sign-up checkout and the signed-in customer's subscription. Prices always come from the server. */
 export const billing = {
   pricing: (country) => http.get('/public/pricing', { params: clean({ country }) }).then(unwrap),
   markets: () => http.get('/public/markets').then(unwrap),
   registerPending: (b) => http.post('/auth/register-pending', b).then(unwrap),
+  registerTrial: (b) => http.post('/auth/register-trial', b).then(unwrap),
   requote: (b) => http.post('/payments/requote', b).then(unwrap),
   createOrder: (b) => http.post('/payments/create-order', b).then(unwrap),
   verify: (b) => http.post('/payments/verify', b).then(unwrap),
@@ -175,6 +202,7 @@ export const subscription = {
   verify: (b) => http.post('/subscriptions/me/verify', b).then(unwrap),
   cancel: () => http.post('/subscriptions/me/cancel').then(unwrap),
   resume: () => http.post('/subscriptions/me/resume').then(unwrap),
+  readNotices: () => http.post('/subscriptions/me/notices/read').then(unwrap),
 };
 
 export const operatorAuth = {
@@ -220,6 +248,8 @@ export const platform = {
   appConfig: () => opHttp.get('/config/app').then(unwrap),
   saveAppConfig: (values) => opHttp.put('/config/app', { values }).then(unwrap),
   testSmtp: () => opHttp.post('/config/app/test-smtp').then(unwrap),
+  saveEmailLogo: (b) => opHttp.put('/config/app/logo', b).then(unwrap),
+  removeEmailLogo: () => opHttp.delete('/config/app/logo').then(unwrap),
 };
 
 /** Platform admin: plans, country pricing, subscriptions, transactions, webhooks, settings. */
@@ -234,6 +264,11 @@ export const platformBilling = {
   deletePlan: (id) => opHttp.delete(`/billing/plans/${id}`).then(unwrap),
   subscriptions: (p) => opHttp.get('/billing/subscriptions', { params: clean(p) }).then(unwrapPage),
   subscription: (id) => opHttp.get(`/billing/subscriptions/${id}`).then(unwrap),
+  trialSummary: () => opHttp.get('/billing/trials/summary').then(unwrap),
+  trials: (p) => opHttp.get('/billing/trials', { params: clean(p) }).then(unwrapPage),
+  extendTrial: (id, b) => opHttp.post(`/billing/subscriptions/${id}/trial/extend`, b).then(unwrap),
+  holdTrial: (id, b) => opHttp.post(`/billing/subscriptions/${id}/trial/hold`, b).then(unwrap),
+  retryTrialNotifications: (id) => opHttp.post(`/billing/subscriptions/${id}/trial/retry-notifications`).then(unwrap),
   transactions: (p) => opHttp.get('/billing/transactions', { params: clean(p) }).then(unwrapPage),
   transaction: (id) => opHttp.get(`/billing/transactions/${id}`).then(unwrap),
   exportTransactions: (p) => opHttp.get('/billing/transactions/export.csv', { params: clean(p), responseType: 'blob' }).then((r) => r.data),

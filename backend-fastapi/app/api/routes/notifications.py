@@ -82,8 +82,16 @@ def alerts(q: AlertsQ = Depends(query_params(AlertsQ)), auth: AuthCtx = Depends(
           AND (n.kind <> 'client_reminder' OR EXISTS (SELECT 1 FROM service_renewals sr WHERE sr.id = n.service_renewal_id AND sr.status = 'current'))
         ORDER BY n.sent_at, n.id LIMIT 10""",
         [auth.user.id, q.after]).rows
-    return ok({"items": [{"id": n["id"], "title": n["title"], "body": n["body"], "link": n["link"]} for n in rows],
-               "cursor": int(rows[-1]["at"]) if rows else max(q.after, now - 5000)})
+    # free-trial reminders released as browser alerts travel the same way
+    trial_rows = query(
+        """SELECT t.id, t.title, t.body, floor(extract(epoch FROM t.sent_at) * 1000)::bigint AS at
+         FROM trial_notifications t JOIN subscriptions s ON s.id = t.subscription_id
+        WHERE t.user_id = $1 AND t.channel = 'push' AND t.status = 'sent' AND s.billing_model = 'trial'
+          AND floor(extract(epoch FROM t.sent_at) * 1000) > $2 AND t.sent_at > now() - interval '1 day'
+        ORDER BY t.sent_at, t.id LIMIT 10""", [auth.user.id, q.after]).rows
+    merged = sorted([*rows, *({**t, "link": "/app/subscription"} for t in trial_rows)], key=lambda r: (r["at"], str(r["id"])))[:10]
+    return ok({"items": [{"id": n["id"], "title": n["title"], "body": n["body"], "link": n["link"]} for n in merged],
+               "cursor": int(merged[-1]["at"]) if merged else max(q.after, now - 5000)})
 
 
 @notification_router.post("/read-all")

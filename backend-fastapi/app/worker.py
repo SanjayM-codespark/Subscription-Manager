@@ -14,7 +14,9 @@ import time
 from app.core.logging import logger
 from app.database.session import dispose
 from app.notifications.dispatcher import dispatch_client_due, dispatch_due, plan_all_reminders
+from app.services.invoice_service import generate_due_invoices
 from app.services.subscriptions_service import run_lifecycle
+from app.services.trial_service import dispatch_notifications as dispatch_trial_reminders
 
 DISPATCH_EVERY_S = 15
 PLAN_EVERY_S = 15 * 60
@@ -44,7 +46,11 @@ def _lifecycle():
 JOBS = [
     ("dispatch", dispatch_due, DISPATCH_EVERY_S),
     ("dispatch-clients", dispatch_client_due, DISPATCH_EVERY_S),
+    # free-trial reminders (email, in-app, browser alert) fall due to the minute, so they are delivered on the short cycle
+    ("dispatch-trials", dispatch_trial_reminders, DISPATCH_EVERY_S),
     ("plan", plan_all_reminders, PLAN_EVERY_S),
+    # invoices prepared (or issued) ahead of renewal, for workspaces that switched automatic invoices on
+    ("invoices", generate_due_invoices, PLAN_EVERY_S),
     # paid-term expiry, grace period, expiry reminders and clean-up of unpaid registrations
     ("billing", _lifecycle, PLAN_EVERY_S),
 ]

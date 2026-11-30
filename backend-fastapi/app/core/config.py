@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     MAIL_FROM: str = "Subscription Manager <no-reply@example.com>"
     SMTP_FROM: Optional[str] = None
     SETTINGS_ENCRYPTION_KEY: Optional[str] = None
+    EMAIL_COMPANY_NAME: Optional[str] = None
+    EMAIL_ADDRESS: Optional[str] = None
     RAZORPAY_KEY_ID: Optional[str] = None
     RAZORPAY_KEY_SECRET: Optional[str] = None
     RAZORPAY_WEBHOOK_SECRET: Optional[str] = None
@@ -44,7 +46,8 @@ class Settings(BaseSettings):
 
     @field_validator(
         "COOKIE_SECURE", "SMTP_HOST", "SMTP_USER", "SMTP_PASS", "SETTINGS_ENCRYPTION_KEY",
-        "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET", "SMTP_FROM", mode="before",
+        "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET", "SMTP_FROM",
+        "EMAIL_COMPANY_NAME", "EMAIL_ADDRESS", mode="before",
     )
     @classmethod
     def _empty_none(cls, v):

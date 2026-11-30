@@ -50,13 +50,21 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener('pageshow', onShow);
   }, [clear]);
 
-  const login = useCallback(async (creds) => {
-    const { user, csrfToken } = await auth.login(creds);
+  const finishLogin = useCallback(async ({ user, csrfToken }) => {
     setCsrf(csrfToken);
     setState({ loading: false, user });
     await loadWorkspaces();
     return user;
   }, [loadWorkspaces]);
+
+  /** Resolves with the user, or with { otpRequired, challenge, ... } when the platform asks for the emailed code first. */
+  const login = useCallback(async (creds) => {
+    const res = await auth.login(creds);
+    if (res.otpRequired) return res;
+    return finishLogin(res);
+  }, [finishLogin]);
+
+  const verifyOtp = useCallback(async (body) => finishLogin(await auth.verifyOtp(body)), [finishLogin]);
 
   const logout = useCallback(async () => {
     try { await auth.logout(); } finally { clear(); }
@@ -77,9 +85,9 @@ export function AuthProvider({ children }) {
   const workspace = workspaces.find((w) => w.id === currentId) ?? null;
 
   const value = useMemo(() => ({
-    ...state, workspaces, workspace, login, logout, selectWorkspace, loadWorkspaces, refreshUser,
+    ...state, workspaces, workspace, login, verifyOtp, logout, selectWorkspace, loadWorkspaces, refreshUser,
     can: (permission, opts) => (workspace ? canDo(workspace.role, permission, { ...opts, userId: state.user?.id }) : false),
-  }), [state, workspaces, workspace, login, logout, selectWorkspace, loadWorkspaces, refreshUser]);
+  }), [state, workspaces, workspace, login, verifyOtp, logout, selectWorkspace, loadWorkspaces, refreshUser]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

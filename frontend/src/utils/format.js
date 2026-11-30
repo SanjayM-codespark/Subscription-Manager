@@ -9,6 +9,13 @@ export function formatDate(d) {
   return new Date(Date.UTC(y, m - 1, day)).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
+/** A moment shown as a calendar day in the user's own timezone (the workspace setting), e.g. 15 December 2026. */
+export function formatDayInZone(ts, timeZone) {
+  if (!ts) return '—';
+  const opts = { day: 'numeric', month: 'long', year: 'numeric' };
+  try { return new Date(ts).toLocaleDateString('en-GB', { ...opts, timeZone: timeZone || undefined }); } catch { return new Date(ts).toLocaleDateString('en-GB', opts); }
+}
+
 export function formatDateTime(ts) {
   if (!ts) return '—';
   return new Date(ts).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -80,7 +87,7 @@ export function formatMinor(minor, currency, exponent = 2) {
 export const intervalLabel = (i) => ({ month: 'per month', year: 'per year' }[i] ?? i);
 export const intervalAdj = (i) => ({ month: 'Monthly', year: 'Yearly' }[i] ?? i);
 
-export const SUB_TONE = { active: 'success', cancelled: 'warn', past_due: 'warn', expired: 'danger', pending: 'info', payment_failed: 'danger', trialing: 'info', none: 'neutral' };
+export const SUB_TONE = { active: 'success', cancelled: 'warn', past_due: 'warn', grace_period: 'warn', expired: 'danger', suspended: 'danger', pending: 'info', payment_failed: 'danger', trialing: 'info', converted: 'success', none: 'neutral' };
 export const TX_TONE = { paid: 'success', failed: 'danger', created: 'info', pending: 'info', authorized: 'info', cancelled: 'neutral', refunded: 'warn', partially_refunded: 'warn' };
 export const statusText = (s) => String(s ?? '').replaceAll('_', ' ');
 
@@ -102,6 +109,13 @@ export const PAYMENT_STATUS = {
   failed: { label: 'Failed', tone: 'danger' }, refunded: { label: 'Refunded', tone: 'neutral' },
 };
 export const TERM_STATUS = { current: { label: 'Current', tone: 'info' }, renewed: { label: 'Renewed', tone: 'success' }, cancelled: { label: 'Cancelled', tone: 'neutral' } };
+export const INVOICE_STATUS = {
+  draft: { label: 'Draft', tone: 'neutral', icon: 'edit' }, issued: { label: 'Issued', tone: 'info', icon: 'send' },
+  partially_paid: { label: 'Partially paid', tone: 'warn', icon: 'payments' }, paid: { label: 'Paid', tone: 'success', icon: 'success' },
+  overdue: { label: 'Overdue', tone: 'danger', icon: 'error' }, cancelled: { label: 'Cancelled', tone: 'neutral', icon: 'cancel' },
+};
+export const INVOICE_TYPES = [['tax_invoice', 'Tax invoice'], ['invoice', 'Invoice'], ['proforma', 'Proforma invoice']];
+export const INVOICE_METHODS = [['bank_transfer', 'Bank transfer'], ['upi', 'UPI'], ['cash', 'Cash'], ['cheque', 'Cheque'], ['card', 'Card (outside this system)'], ['other', 'Other']];
 export const NOTE_TONE = { sent: 'success', failed: 'danger', pending: 'info', processing: 'info', skipped: 'neutral', cancelled: 'neutral' };
 /** "30 days before expiry" for a reminder offset (negative = after expiry). */
 export const offsetLabel = (d) => (d === 0 ? 'On the expiry date' : d > 0 ? `${d} day${d === 1 ? '' : 's'} before expiry` : `${-d} day${d === -1 ? '' : 's'} after expiry`);

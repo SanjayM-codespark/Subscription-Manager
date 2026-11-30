@@ -31,6 +31,7 @@ export function Sidebar({ open, onNavigate }) {
             {link('/app/business/services', 'Client Services', 'services')}
             {link('/app/business/renewals', 'Renewals', 'renew')}
             {link('/app/business/calendar', 'Renewal Calendar', 'calendar')}
+            {link('/app/business/invoices', 'Invoices', 'invoice')}
             {link('/app/business/payments', 'Payments', 'payments')}
             {link('/app/business/notifications', 'Notifications', 'notifications')}
             {link('/app/business/reports', 'Reports', 'reports')}
@@ -108,7 +109,17 @@ function PlanBanner() {
     return () => { alive = false; };
   }, [workspace?.id, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!e) return null;
-  const fix = e.youArePayer ? <Link className="btn btn-sm btn-primary" to="/app/subscription">{e.mode === 'none' ? 'Choose a plan' : 'Renew subscription'}</Link> : <span>Ask the workspace owner to renew it.</span>;
+  const trial = !!e.trial;
+  const fix = e.youArePayer ? <Link className="btn btn-sm btn-primary" to="/app/subscription">{e.mode === 'none' ? 'Choose a plan' : trial ? 'Upgrade now' : 'Renew subscription'}</Link> : <span>Ask the workspace owner to renew it.</span>;
+  if (trial && e.mode === 'restricted') {
+    return <div className="banner banner-danger" role="alert"><span><Icon name="lock" />The free trial for this workspace has ended, so it is read-only. Your data is safe and reminders are paused until the trial is upgraded.</span>{fix}</div>;
+  }
+  if (trial && e.mode === 'grace') {
+    return <div className="banner" role="status"><span><Icon name="warning" />The free trial for this workspace has ended. Full access continues until {formatDate(e.graceEndsAt)}.</span>{fix}</div>;
+  }
+  if (trial && e.mode === 'full' && e.trial.remainingDays <= 3) {
+    return <div className="banner" role="status"><span><Icon name="warning" />The free trial for this workspace ends in {e.trial.remainingDays} day{e.trial.remainingDays === 1 ? '' : 's'}.</span>{fix}</div>;
+  }
   if (e.mode === 'restricted' || e.mode === 'none') {
     return <div className="banner banner-danger" role="alert"><span><Icon name="lock" />{e.mode === 'none' ? 'This workspace has no active subscription, so it is read-only.' : 'The subscription for this workspace has ended, so it is read-only. Your data is safe and reminders are paused.'}</span>{fix}</div>;
   }
@@ -175,11 +186,12 @@ export function PlatformLayout() {
           <NavLink to="/platform/billing" end><Icon name="card" />Overview</NavLink>
           <NavLink to="/platform/billing/plans"><Icon name="plans" />Plans</NavLink>
           <NavLink to="/platform/billing/subscriptions"><Icon name="team" />Subscriptions</NavLink>
+          <NavLink to="/platform/billing/trials"><Icon name="trial" />Free trials</NavLink>
           <NavLink to="/platform/billing/transactions"><Icon name="receipt" />Transactions</NavLink>
           <NavLink to="/platform/billing/webhooks"><Icon name="webhook" />Payment webhooks</NavLink>
           <NavLink to="/platform/billing/settings"><Icon name="config" />Subscription settings</NavLink>
           <div className="nav-label">Platform</div>
-          {/* <NavLink to="/platform/audit">Audit events</NavLink> */}
+          <NavLink to="/platform/audit"><Icon name="audit" />Audit events</NavLink>
           <NavLink to="/platform/legal"><Icon name="legal" />Legal pages</NavLink>
           <NavLink to="/platform/config"><Icon name="config" />System configuration</NavLink>
         </nav>

@@ -46,3 +46,9 @@ Phases 1–9: foundation, schema, auth (Argon2id, server-side sessions, CSRF, lo
 - Implemented: plans, per-country prices, paid sign-up, Razorpay orders, signed checkout verification and webhooks, fixed-term lifecycle with grace period, backend entitlement limits, customer Subscription page, admin Plans / Countries / Country pricing / Subscriptions / Transactions / Webhooks / Settings. Details and limits: `docs/subscriptions.md`.
 - Verified with a fake Razorpay (118 backend tests, 100 frontend tests, 133 real-Chrome checks). **Not verified:** real Razorpay Checkout and webhook delivery, international payments, refunds started from the admin panel (not built), automatic recurring billing (not built).
 - Existing accounts received a complimentary Business subscription in migration 006.
+
+## Free trials (added)
+
+- Implemented: per-plan trial settings, Start Free Trial registration without payment, trial starts at email verification, trial card with Upgrade Now, reminders (email, in-app, browser alert) with history, expiry/grace/suspension policy, one trial per mailbox, operator trials dashboard with extend/suspend/cancel (audited), conversion through the existing Razorpay flow. Details: `docs/free-trials.md`.
+- Verified: 25 new backend tests (79 total), 10 new frontend tests (131 total), and a real-Chrome run (desktop and phone width) of the whole customer and operator journey against a scratch database and the real API. **Not verified:** a real Razorpay payment, real SMTP delivery of the new reminder emails, and a displayed browser alert.
+- Migration `010_free_trials.sql` must be applied (`python -m app.migrate`) before the API is restarted.

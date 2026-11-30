@@ -1,8 +1,12 @@
 """Authentication business logic (modules/auth/service.js)."""
 from __future__ import annotations
 
+import hmac
+import secrets
 from datetime import datetime, timezone
 
+from app.core.config import env
+from app.core.logging import logger
 from app.services import runtime_settings as rs
 from app.core.errors import AppError, bad_request, conflict, email_not_verified, unauthorized
 from app.core.security import hash_password, random_token, sha256, verify_password
@@ -103,6 +107,10 @@ def verify_email(token: str) -> None:
             raise bad_request("Verification link is invalid or has expired")
         # RETURNING only on the first verification, so a re-clicked link never sends a second welcome
         first = db.query("UPDATE users SET email_verified_at = now() WHERE id = $1 AND email_verified_at IS NULL RETURNING id", [rows[0]["user_id"]]).rows
+        if first:
+            # a free trial starts only now, when the customer has proved they own the mailbox
+            from app.services.trial_service import activate_on_verification  # imported here: trial_service imports this module
+            activate_on_verification(db, rows[0]["user_id"])
         return rows[0]["user_id"] if first else None
     user_id = with_tx(run)
     if user_id:
@@ -195,10 +203,109 @@ def login(*, email, password, ip, user_agent):
         _send_fresh_verification(u)
         audit(None, actor_id=u["id"], action="auth.login_blocked_unverified", entity_type="user", entity_id=u["id"], ip=ip)
         raise email_not_verified("Please verify your email address before signing in. We have sent you a verification link.")
-    query("UPDATE users SET failed_logins = 0, locked_until = NULL, last_login_at = now() WHERE id = $1", [u["id"]])
+    query("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1", [u["id"]])
+    # two-step sign-in: the password alone opens nothing; a code emailed to the account holder completes it
+    if rs.login_otp_enabled():
+        audit(None, actor_id=u["id"], action="auth.otp_sent", entity_type="user", entity_id=u["id"], ip=ip)
+        return {"otpRequired": True, **_start_otp(u, ip)}
+    return _finish_login(u, ip, user_agent)
+
+
+def _finish_login(u, ip, user_agent):
+    query("UPDATE users SET last_login_at = now() WHERE id = $1", [u["id"]])
     session = create_session(u["id"], ip, user_agent)
     audit(None, actor_id=u["id"], action="auth.login", entity_type="user", entity_id=u["id"], ip=ip)
     return {"user": public_user(u), **session}
+
+
+# ---------------------------------------------------------------- two-step sign-in (email code)
+OTP_MAX_ATTEMPTS = 5
+OTP_MAX_RESENDS = 5
+OTP_RESEND_SECONDS = 30
+
+
+def _otp_hash(challenge: str, code: str) -> str:
+    return sha256(f"{challenge}:{code}")
+
+
+def _mask_email(email: str) -> str:
+    name, _, domain = email.partition("@")
+    return f"{name[:2]}{'*' * max(1, len(name) - 2)}@{domain}"
+
+
+def _send_otp(u, code: str) -> None:
+    minutes = rs.login_otp_ttl_minutes()
+    if not rs.get("SMTP_HOST") and not env.is_prod:
+        logger.warning("DEV ONLY (SMTP not configured): sign-in code for %s is %s", u["email"], code)
+    send_mail(to=u["email"], **tpl.login_code(u["full_name"], code=code, minutes=minutes))
+
+
+def _start_otp(u, ip) -> dict:
+    challenge = random_token()
+    code = f"{secrets.randbelow(10 ** 6):06d}"
+    minutes = rs.login_otp_ttl_minutes()
+
+    def run(db):
+        db.query("UPDATE login_otps SET consumed_at = now() WHERE user_id = $1 AND consumed_at IS NULL", [u["id"]])  # only the newest code works
+        db.query("INSERT INTO login_otps(user_id, challenge_hash, code_hash, ip, expires_at) VALUES ($1,$2,$3,$4, now() + make_interval(mins => $5))",
+                 [u["id"], sha256(challenge), _otp_hash(challenge, code), ip, minutes])
+    with_tx(run)
+    try:
+        _send_otp(u, code)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("sign-in code email failed: %s", e)
+        raise AppError(503, "OTP_EMAIL_FAILED", "We could not send the sign-in code. Please try again in a moment.")
+    return {"challenge": challenge, "email": _mask_email(u["email"]), "expiresInSeconds": minutes * 60, "resendAfterSeconds": OTP_RESEND_SECONDS}
+
+
+def _open_challenge(db, challenge: str):
+    rows = db.query(
+        """SELECT o.*, u.email, u.full_name, u.status AS user_status, u.email_verified_at, u.id AS uid FROM login_otps o JOIN users u ON u.id = o.user_id
+        WHERE o.challenge_hash = $1 FOR UPDATE OF o""", [sha256(challenge)]).rows
+    o = rows[0] if rows else None
+    if not o or o["consumed_at"] or o["expires_at"] <= datetime.now(timezone.utc) or o["user_status"] != "active" or not o["email_verified_at"]:
+        raise AppError(401, "OTP_EXPIRED", "This sign-in code has expired. Please sign in again.")
+    return o
+
+
+def verify_login_otp(*, challenge, code, ip, user_agent):
+    def run(db):
+        o = _open_challenge(db, challenge)
+        if not hmac.compare_digest(o["code_hash"], _otp_hash(challenge, code)):
+            n = db.query("UPDATE login_otps SET attempts = attempts + 1, consumed_at = CASE WHEN attempts + 1 >= $2 THEN now() END WHERE id = $1 RETURNING attempts",
+                         [o["id"], OTP_MAX_ATTEMPTS]).rows[0]["attempts"]
+            audit(db, actor_id=o["uid"], action="auth.otp_failed", entity_type="user", entity_id=o["uid"], ip=ip)
+            left = OTP_MAX_ATTEMPTS - n
+            msg = "That code is not correct." + (f" {left} attempt{'' if left == 1 else 's'} left." if left > 0 else " Please sign in again.")
+            return {"error": AppError(401, "OTP_INVALID" if left > 0 else "OTP_EXPIRED", msg, {"attemptsLeft": max(left, 0)})}
+        db.query("UPDATE login_otps SET consumed_at = now() WHERE id = $1", [o["id"]])  # single use
+        return {"user": db.query("SELECT * FROM users WHERE id = $1", [o["uid"]]).rows[0]}
+    out = with_tx(run)
+    if "error" in out:  # raised after the transaction so the failed-attempt counter is kept
+        raise out["error"]
+    return _finish_login(out["user"], ip, user_agent)
+
+
+def resend_login_otp(challenge: str, ip) -> dict:
+    code = f"{secrets.randbelow(10 ** 6):06d}"
+    minutes = rs.login_otp_ttl_minutes()
+
+    def run(db):
+        o = _open_challenge(db, challenge)
+        if o["resend_count"] >= OTP_MAX_RESENDS:
+            raise AppError(429, "OTP_RESEND_LIMIT", "Too many codes requested. Please sign in again.")
+        if (datetime.now(timezone.utc) - o["sent_at"]).total_seconds() < OTP_RESEND_SECONDS:
+            raise AppError(429, "OTP_RESEND_WAIT", f"Please wait {OTP_RESEND_SECONDS} seconds before asking for another code.")
+        db.query("UPDATE login_otps SET code_hash = $2, attempts = 0, resend_count = resend_count + 1, sent_at = now(), expires_at = now() + make_interval(mins => $3) WHERE id = $1",
+                 [o["id"], _otp_hash(challenge, code), minutes])
+        return o
+    o = with_tx(run)
+    try:
+        _send_otp(o, code)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("sign-in code email failed: %s", e)
+        raise AppError(503, "OTP_EMAIL_FAILED", "We could not send the sign-in code. Please try again in a moment.")
+    return {"expiresInSeconds": minutes * 60, "resendAfterSeconds": OTP_RESEND_SECONDS}
 
 
 def logout(session_id) -> None:

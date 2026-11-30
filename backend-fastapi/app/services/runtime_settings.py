@@ -26,11 +26,15 @@ FIELDS: dict[str, dict] = {
     "SESSION_TTL_DAYS": {"label": "Customer session length (days)", "kind": "int", "min": 1, "max": 90},
     "COOKIE_SECURE": {"label": "Secure cookies", "kind": "bool", "hint": "Leave on (true) when the site is served over HTTPS"},
     "MAX_UPLOAD_MB": {"label": "Largest upload (MB)", "kind": "int", "min": 1, "max": 50},
+    "LOGIN_OTP_ENABLED": {"label": "Two-step sign-in (email code)", "kind": "bool", "hint": "When on, customers must enter a 6-digit code emailed to them after their password. Needs working email (SMTP)"},
+    "LOGIN_OTP_TTL_MINUTES": {"label": "Code is valid for (minutes)", "kind": "int", "min": 3, "max": 30},
     "SMTP_HOST": {"label": "SMTP host", "kind": "host"},
     "SMTP_PORT": {"label": "SMTP port", "kind": "int", "min": 1, "max": 65535},
     "SMTP_USER": {"label": "SMTP user", "kind": "text"},
     "SMTP_PASS": {"label": "SMTP password", "kind": "text", "secret": True},
     "MAIL_FROM": {"label": "From address", "kind": "text", "hint": 'e.g. Spider CRM <no-reply@spidercrm.in>'},
+    "EMAIL_COMPANY_NAME": {"label": "Company name", "kind": "text", "hint": "Shown in the email header and footer"},
+    "EMAIL_ADDRESS": {"label": "Address or contact line", "kind": "text", "hint": "Shown in the email footer; press Enter for a new line"},
 }
 
 _cache: Optional[dict] = None
@@ -82,6 +86,14 @@ def cors_origins() -> list[str]:
     return [s.strip() for s in str(get("CORS_ORIGINS") or "").split(",") if s.strip()]
 
 
+def login_otp_enabled() -> bool:
+    return str(get("LOGIN_OTP_ENABLED") or "").lower() == "true"
+
+
+def login_otp_ttl_minutes() -> int:
+    return int(get("LOGIN_OTP_TTL_MINUTES") or 10)
+
+
 def cookie_secure() -> bool:
     v = get("COOKIE_SECURE")
     return (v == "true") if v else env.is_prod
@@ -110,6 +122,11 @@ def normalise(name: str, raw: str) -> str:
         if not re.fullmatch(r"https?://[^\s/]+(/\S*)?", v):
             no("Enter a full address starting with http:// or https://")
         return v.rstrip("/")
+    if kind == "imgurl":
+        # mail clients block http images and anything that is not an address on the public internet
+        if not re.fullmatch(r"https://[^\s/]+(/[^\s]*)?", v):
+            no("Enter a public address starting with https://")
+        return v
     if kind == "origins":
         parts = [p.strip().rstrip("/") for p in v.split(",") if p.strip()]
         if not parts or any(not re.fullmatch(r"https?://[^\s/,]+", p) for p in parts):

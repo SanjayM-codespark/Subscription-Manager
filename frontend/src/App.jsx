@@ -12,6 +12,7 @@ import { GettingStartedPage } from './pages/GettingStarted.jsx';
 import { ClientFormPage, ClientProfilePage, ClientsPage } from './features/clients/ClientsPages.jsx';
 import { ServiceDetailPage, ServiceFormPage, ServicesPage } from './features/clients/ServicesPages.jsx';
 import { BusinessNotificationsPage, BusinessPaymentsPage, BusinessReportsPage, BusinessSettingsPage, CalendarPage, ServiceCategoriesPage } from './features/clients/BusinessPages.jsx';
+import { InvoiceDetailPage, InvoiceFormPage, InvoiceSettingsPage, InvoicesPage } from './features/invoices/InvoicesPages.jsx';
 import { RenewalListPage } from './features/renewals/RenewalListPage.jsx';
 import { RenewalFormPage } from './features/renewals/RenewalFormPage.jsx';
 import { RenewalDetailPage } from './features/renewals/RenewalDetailPage.jsx';
@@ -25,9 +26,9 @@ import { AuditPage, TeamPage, WorkspaceSettingsPage } from './features/workspace
 import { OperatorProvider } from './features/platform-admin/OperatorContext.jsx';
 import { OperatorLoginPage } from './features/platform-admin/OperatorLoginPage.jsx';
 import { PlatformLegal } from './features/platform-admin/PlatformLegal.jsx';
+import { PlatformTrials } from './features/platform-admin/PlatformTrials.jsx';
 import { BillingOverview, BillingPlans, PlanEditor, BillingSettings, BillingSubscriptions, BillingTransactions, BillingWebhooks, SubscriptionDetail, TransactionDetail } from './features/platform-admin/PlatformBilling.jsx';
-import { PlatformCompanies, PlatformConfig, PlatformDashboard, PlatformNotifications, PlatformUsers } from './features/platform-admin/PlatformPages.jsx';
-// import { PlatformAudit } from './features/platform-admin/PlatformPages.jsx'; // operator Audit events: disabled for now, re-enable together with its route and nav link
+import { PlatformAudit, PlatformCompanies, PlatformConfig, PlatformDashboard, PlatformNotifications, PlatformUsers } from './features/platform-admin/PlatformPages.jsx';
 import { EmptyState } from './components/common/ui.jsx';
 import { useAuth } from './features/auth/AuthContext.jsx';
 
@@ -74,6 +75,10 @@ export default function App() {
             <Route path="services/:serviceId/edit" element={<RequireAccess permission="clients.write"><ServiceFormPage /></RequireAccess>} />
             <Route path="renewals" element={<ServicesPage queue />} />
             <Route path="calendar" element={<CalendarPage />} />
+            <Route path="invoices" element={<InvoicesPage />} />
+            <Route path="invoices/settings" element={<InvoiceSettingsPage />} />
+            <Route path="invoices/:invoiceId" element={<InvoiceDetailPage />} />
+            <Route path="invoices/:invoiceId/edit" element={<RequireAccess permission="invoices.write"><InvoiceFormPage /></RequireAccess>} />
             <Route path="payments" element={<BusinessPaymentsPage />} />
             <Route path="notifications" element={<BusinessNotificationsPage />} />
             <Route path="reports" element={<BusinessReportsPage />} />
@@ -106,12 +111,12 @@ export default function App() {
         <Route path="users" element={<PlatformUsers />} />
         <Route path="companies" element={<PlatformCompanies />} />
         <Route path="notifications" element={<PlatformNotifications />} />
-        {/* Operator audit events are disabled for now. To re-enable: restore the PlatformAudit import, this route and the nav link in AppLayout.
-        <Route path="audit" element={<PlatformAudit />} /> */}
+        <Route path="audit" element={<PlatformAudit />} />
         <Route path="billing" element={<BillingOverview />} />
         <Route path="billing/plans" element={<BillingPlans />} />
         <Route path="billing/plans/new" element={<PlanEditor />} />
         <Route path="billing/plans/:id" element={<PlanEditor />} />
+        <Route path="billing/trials" element={<PlatformTrials />} />
         <Route path="billing/subscriptions" element={<BillingSubscriptions />} />
         <Route path="billing/subscriptions/:id" element={<SubscriptionDetail />} />
         <Route path="billing/transactions" element={<BillingTransactions />} />

@@ -5,11 +5,12 @@ from fastapi import APIRouter, Depends, Request
 from app.services import runtime_settings as rs
 from app.middleware.auth import SESSION_COOKIE, AuthCtx, require_auth
 from app.middleware.rate_limit import auth_limiter, client_ip, sensitive_limiter
-from app.schemas.auth import (ChangePasswordBody, DeactivateBody, EmailBody, LoginBody, ProfileBody, RegisterBody,
-                              ResetBody, TokenBody)
+from app.schemas.auth import (ChangePasswordBody, DeactivateBody, EmailBody, LoginBody, OtpBody, OtpResendBody, ProfileBody,
+                              RegisterBody, ResetBody, TokenBody)
 from app.schemas.billing import RegisterPendingBody
 from app.services import auth_service as svc
 from app.services.registration import register_pending
+from app.services.trial_service import register_trial
 from app.services.workspace_service import preview_invitation
 from app.utils.http import created, ok
 from app.utils.validation import UuidPath, query_params
@@ -43,6 +44,12 @@ def register_pending_route(request: Request, body: RegisterPendingBody):
     return created(register_pending(body.model_dump(), client_ip(request)))
 
 
+# Start Free Trial: creates the account and a pending trial. No payment, no Razorpay order; the trial starts at email verification.
+@router.post("/register-trial", dependencies=[Depends(auth_limiter)])
+def register_trial_route(request: Request, body: RegisterPendingBody):
+    return created(register_trial(body.model_dump(), client_ip(request)))
+
+
 @router.post("/verify-email", dependencies=[Depends(auth_limiter)])
 def verify_email(body: TokenBody):
     svc.verify_email(body.token)
@@ -58,9 +65,24 @@ def resend_verification_email(body: EmailBody):
 @router.post("/login", dependencies=[Depends(auth_limiter)])
 def login(request: Request, body: LoginBody):
     r = svc.login(email=body.email, password=body.password, ip=client_ip(request), user_agent=request.headers.get("user-agent"))
+    if r.get("otpRequired"):  # password accepted, no session yet: the emailed code comes next
+        return ok(dict(r))
     res = ok({"user": r["user"], "csrfToken": r["csrf"]})
     _set_cookie(res, r["token"])
     return res
+
+
+@router.post("/login/verify-otp", dependencies=[Depends(auth_limiter)])
+def verify_login_otp(request: Request, body: OtpBody):
+    r = svc.verify_login_otp(challenge=body.challenge, code=body.code, ip=client_ip(request), user_agent=request.headers.get("user-agent"))
+    res = ok({"user": r["user"], "csrfToken": r["csrf"]})
+    _set_cookie(res, r["token"])
+    return res
+
+
+@router.post("/login/resend-otp", dependencies=[Depends(auth_limiter)])
+def resend_login_otp(request: Request, body: OtpResendBody):
+    return ok(svc.resend_login_otp(body.challenge, client_ip(request)))
 
 
 class _InvQ(BaseModel):

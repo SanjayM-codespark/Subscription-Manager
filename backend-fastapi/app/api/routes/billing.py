@@ -14,6 +14,7 @@ from app.schemas.billing import (CreateOrderBody, Proof, RegRef, RequoteBody, Us
 from app.schemas.billing import Country
 from app.services import payments_service as pay
 from app.services import subscriptions_service as subs
+from app.services import trial_service
 from app.services.pricing import market_list, pricing_for
 from app.services.registration import load_registration, requote
 from app.utils.http import created, ok
@@ -112,6 +113,13 @@ def verify_mine(body: Proof, auth: AuthCtx = Depends(require_auth)):
 
     return ok(pay.verify_checkout(order_id=body.razorpay_order_id, payment_id=body.razorpay_payment_id,
                                   signature=body.razorpay_signature, authorise=authorise))
+
+
+@subscription_router.post("/me/notices/read")
+def read_notices(auth: AuthCtx = Depends(require_auth)):
+    """Dismisses the in-app trial notices (reminders and the upgrade confirmation)."""
+    trial_service.mark_notices_read(auth.user.id)
+    return ok({"done": True})
 
 
 @subscription_router.post("/me/cancel", dependencies=[Depends(sensitive_limiter)])

@@ -287,6 +287,7 @@ export function ServiceDetailPage() {
               <ServiceStatusBadge status={s.displayStatus} />
               {writable && !cancelled && <Button icon="renew" onClick={() => setModal('renew')}>Renew</Button>}
               {writable && !cancelled && <Button variant="secondary" icon="send" onClick={() => setModal('remind')}>Send reminder</Button>}
+              <Link className="btn btn-secondary" to={`${BASE}/invoices?q=${encodeURIComponent(s.name)}`}><Icon name="invoice" />Invoices</Link>
               {writable && !cancelled && <Link className="btn btn-secondary" to={`${BASE}/services/${s.id}/edit`}><Icon name="edit" />Edit</Link>}
               {writable && !cancelled && <Button variant="secondary" icon="deadline" onClick={() => run(() => business.services.setPending(workspace.id, s.id, s.status !== 'renewal_pending'), s.status === 'renewal_pending' ? 'Cleared "renewal pending"' : 'Marked as renewal pending')}>{s.status === 'renewal_pending' ? 'Clear pending' : 'Mark renewal pending'}</Button>}
               {writable && !cancelled && <Button variant="danger" icon="cancel" onClick={() => setConfirm('cancel')}>Cancel service</Button>}

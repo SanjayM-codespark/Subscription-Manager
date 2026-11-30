@@ -16,13 +16,14 @@ from app.database.session import pool, query, with_tx
 from app.middleware.auth import OperatorCtx, require_operator
 from app.middleware.rate_limit import client_ip
 from app.schemas import platform as S
-from app.services import runtime_settings as rs
+from app.services import email_logo, runtime_settings as rs
 from app.services.audit import audit
 from app.services.entitlements import (DEFAULT_BILLING_SETTINGS, FEATURES, LIMITS, SUBSCRIPTION_SQL, access_for,
                                        billing_settings, normalize_features, normalize_limits, plan_highlights)
 from app.services.razorpay_service import (credentials, encrypt_secret, encryption_available, get_provider,
                                            invalidate_credentials, mode_of, stored_settings)
 from app.services.report_service import to_csv
+from app.services import trial_service
 from app.services.subscriptions_service import subscription_dto, transaction_dto
 from app.utils.countries import COUNTRIES, country_by_code
 from app.utils.http import created, iso, ok
@@ -86,6 +87,7 @@ def plan_row(p) -> dict:
         "id": p["id"], "number": int(p["seq_no"]), "code": p["code"], "name": p["name"], "description": p["description"], "audience": p["audience"],
         "limits": normalize_limits(p["limits"]), "features": normalize_features(p["features"]), "billingIntervals": p["billing_intervals"],
         "isPublished": p["is_published"], "isRecommended": p["is_recommended"], "sortOrder": p["sort_order"], "highlights": plan_highlights(p),
+        "trialEnabled": p["trial_enabled"], "trialDays": int(p["trial_days"]), "trialDurationUnit": p["trial_duration_unit"], "trialCountries": p["trial_countries"],
     }
     if p.get("prices") is not None:
         out["prices"] = int(p["prices"])
@@ -213,10 +215,12 @@ def create_plan(request: Request, body: S.PlanCreate, op: OperatorCtx = Depends(
         if db.query("SELECT 1 FROM subscription_plans WHERE code = $1", [body.code]).rowcount:
             raise conflict("A plan with this code already exists")
         p = db.query(
-            """INSERT INTO subscription_plans(code, name, description, audience, limits, features, billing_intervals, is_published, is_recommended, sort_order)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *""",
+            """INSERT INTO subscription_plans(code, name, description, audience, limits, features, billing_intervals, is_published, is_recommended, sort_order,
+                  trial_enabled, trial_days, trial_countries)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *""",
             [body.code, body.name, body.description, body.audience, _clean_limits(body.limits.model_dump()),
-             normalize_features(body.features.model_dump()), list(dict.fromkeys(body.billingIntervals)), body.isPublished, body.isRecommended, body.sortOrder]).rows[0]
+             normalize_features(body.features.model_dump()), list(dict.fromkeys(body.billingIntervals)), body.isPublished, body.isRecommended, body.sortOrder,
+             body.trialEnabled, body.trialDays, list(dict.fromkeys(body.trialCountries)) if body.trialCountries else None]).rows[0]
         if body.isRecommended:
             _only_one_recommended(db, p["id"])
         if body.prices is not None:
@@ -242,11 +246,14 @@ def update_plan(id: UuidPath, request: Request, body: S.PlanPatch, op: OperatorC
         limits = _clean_limits(body.limits.model_dump()) if body.limits is not None else cur["limits"]
         features = normalize_features({**(cur["features"] or {}), **{k: v for k, v in body.features.model_dump().items() if v is not None}}) if body.features is not None else cur["features"]
         p = db.query(
-            """UPDATE subscription_plans SET name = $2, description = $3, audience = $4, limits = $5, features = $6, billing_intervals = $7, is_published = $8, is_recommended = $9, sort_order = $10
+            """UPDATE subscription_plans SET name = $2, description = $3, audience = $4, limits = $5, features = $6, billing_intervals = $7, is_published = $8, is_recommended = $9, sort_order = $10,
+                  trial_enabled = $11, trial_days = $12, trial_countries = $13
           WHERE id = $1 RETURNING *""",
             [cur["id"], pick("name", cur["name"]), pick("description", cur["description"]), pick("audience", cur["audience"]), limits, features,
              list(dict.fromkeys(body.billingIntervals)) if body.billingIntervals else cur["billing_intervals"],
-             pick("isPublished", cur["is_published"]), pick("isRecommended", cur["is_recommended"]), pick("sortOrder", cur["sort_order"])]).rows[0]
+             pick("isPublished", cur["is_published"]), pick("isRecommended", cur["is_recommended"]), pick("sortOrder", cur["sort_order"]),
+             pick("trialEnabled", cur["trial_enabled"]), pick("trialDays", cur["trial_days"]),
+             (list(dict.fromkeys(body.trialCountries)) if body.trialCountries else None) if "trialCountries" in sent else cur["trial_countries"]]).rows[0]
         if p["is_recommended"]:
             _only_one_recommended(db, p["id"])
         # a billing period switched off on the plan also switches off its prices; an explicit price list is applied as given
@@ -255,8 +262,11 @@ def update_plan(id: UuidPath, request: Request, body: S.PlanPatch, op: OperatorC
         elif body.billingIntervals:
             db.query("UPDATE plan_prices SET is_active = false WHERE plan_id = $1 AND is_active AND NOT (billing_interval = ANY($2::text[]))", [p["id"], p["billing_intervals"]])
         audit(db, **_act(op, request, "platform.plan_updated", "subscription_plan", p["id"],
-                         {"changed": list(sent.keys()), "before": {"limits": cur["limits"], "features": cur["features"], "published": cur["is_published"]},
-                          "after": {"limits": p["limits"], "features": p["features"], "published": p["is_published"]}}))
+                         {"changed": list(sent.keys()),
+                          "before": {"limits": cur["limits"], "features": cur["features"], "published": cur["is_published"],
+                                     "trial": {"enabled": cur["trial_enabled"], "days": cur["trial_days"], "countries": cur["trial_countries"]}},
+                          "after": {"limits": p["limits"], "features": p["features"], "published": p["is_published"],
+                                    "trial": {"enabled": p["trial_enabled"], "days": p["trial_days"], "countries": p["trial_countries"]}}}))
         return p
     plan = with_tx(run)
     return ok(_with_prices(pool, plan))
@@ -503,6 +513,7 @@ def list_subscriptions(q: S.SubsQ = Depends(query_params(S.SubsQ))):
         "status": access_for(s, settings)["status"], "storedStatus": s["status"], "billingModel": s["billing_model"], "interval": s["billing_interval"],
         "country": s["country_code"], "currency": s["currency_code"], "exponent": _exp(s["currency_code"]) if s["currency_code"] else None,
         "totalMinor": _n(s["total_minor"]), "periodEnd": s["current_period_end"], "cancelAtPeriodEnd": s["cancel_at_period_end"], "startedAt": s["started_at"],
+        "trialEndsAt": s["trial_ends_at"], "trialConvertedAt": s["trial_converted_at"],
     } for s in rows], meta)
 
 
@@ -524,7 +535,79 @@ def get_subscription(id: UuidPath):
         "events": [{"id": e["id"], "type": e["type"], "fromStatus": e["from_status"], "toStatus": e["to_status"], "plan": e["plan_name"], "periodStart": e["period_start"],
                     "periodEnd": e["period_end"], "transactionId": e["transaction_id"], "createdAt": e["created_at"]} for e in events],
         "transactions": [transaction_dto(t) for t in txs],
+        "trial": trial_service.admin_detail(pool, s),
     })
+
+
+# ------------------------------------------------------------------ free trials
+TRIAL_SORTS = {"id": "s.seq_no", "customer": "lower(u.email)", "plan": "lower(tp.name)", "status": "s.status", "started": "s.trial_started_at",
+               "ends": "s.trial_ends_at", "registered": "u.created_at"}
+
+
+@router.get("/trials/summary")
+def trials_summary():
+    return ok(trial_service.admin_summary())
+
+
+@router.get("/trials")
+def list_trials(q: S.TrialsQ = Depends(query_params(S.TrialsQ))):
+    params: list = []
+    w = ["(s.billing_model = 'trial' OR s.trial_days_snapshot IS NOT NULL)"]
+
+    def add(sql, v):
+        params.append(v)
+        w.append(sql.replace("?", f"${len(params)}"))
+
+    if q.q:
+        add("(u.email ILIKE ? OR u.full_name ILIKE ?)", like_pattern(q.q))
+    if q.status == "converted":
+        w.append("s.trial_converted_at IS NOT NULL")
+    elif q.status:
+        add("(s.billing_model = 'trial' AND s.status = ?)", q.status)
+    if q.planId:
+        add("s.trial_plan_id = ?", q.planId)
+    if q.country:
+        add("s.country_code = ?", q.country)
+    if q.registeredFrom:
+        add("u.created_at >= ?::date", q.registeredFrom)
+    if q.registeredTo:
+        add("u.created_at < (?::date + 1)", q.registeredTo)
+    if q.expiresFrom:
+        add("s.trial_ends_at >= ?::date", q.expiresFrom)
+    if q.expiresTo:
+        add("s.trial_ends_at < (?::date + 1)", q.expiresTo)
+    rows, meta = page_rows(
+        f"""SELECT s.*, u.email, u.full_name, u.created_at AS registered_at, tp.name AS trial_plan_name, cp.name AS plan_name, COUNT(*) OVER() AS total
+         FROM subscriptions s JOIN users u ON u.id = s.user_id LEFT JOIN subscription_plans tp ON tp.id = s.trial_plan_id JOIN subscription_plans cp ON cp.id = s.plan_id
+        WHERE {' AND '.join(w)} {order_by(TRIAL_SORTS, q.sort, q.order, {'key': 'registered', 'order': 'desc'}, 's.id')}""", params, q.page, q.pageSize)
+    settings = billing_settings()
+    items = []
+    for s in rows:
+        a = access_for(s, settings)
+        items.append({
+            "id": s["id"], "number": int(s["seq_no"]), "userId": s["user_id"], "email": s["email"], "fullName": s["full_name"],
+            "trialPlan": s["trial_plan_name"], "currentPlan": s["plan_name"], "country": s["country_code"],
+            "status": "converted" if s["trial_converted_at"] else a["status"], "storedStatus": s["status"], "onHold": bool(s["admin_hold"]),
+            "trialDays": s["trial_days_snapshot"], "extendedDays": int(s["trial_extended_days"] or 0), "startedAt": s["trial_started_at"], "endsAt": s["trial_ends_at"],
+            "remainingDays": trial_service.remaining_days(s["trial_ends_at"]) if s["billing_model"] == "trial" and a["mode"] == "full" else 0,
+            "convertedAt": s["trial_converted_at"], "registeredAt": s["registered_at"],
+        })
+    return ok(items, meta)
+
+
+@router.post("/subscriptions/{id}/trial/extend")
+def extend_trial(id: UuidPath, request: Request, body: S.TrialExtendBody, op: OperatorCtx = Depends(require_operator)):
+    return ok(trial_service.extend_trial(op.operator.id, id, body.days, body.reason, client_ip(request)))
+
+
+@router.post("/subscriptions/{id}/trial/hold")
+def hold_trial(id: UuidPath, request: Request, body: S.TrialHoldBody, op: OperatorCtx = Depends(require_operator)):
+    return ok(trial_service.hold_trial(op.operator.id, id, body.action, body.reason, client_ip(request)))
+
+
+@router.post("/subscriptions/{id}/trial/retry-notifications")
+def retry_trial_notifications(id: UuidPath, request: Request, op: OperatorCtx = Depends(require_operator)):
+    return ok({"retried": trial_service.retry_failed_notifications(op.operator.id, id, client_ip(request))})
 
 
 # ------------------------------------------------------------------ transactions
@@ -671,7 +754,8 @@ def get_settings():
 
 @router.put("/settings")
 def put_settings(request: Request, body: S.BillingSettingsBody, op: OperatorCtx = Depends(require_operator)):
-    value = {**body.model_dump(), "expiryReminderDays": sorted(set(body.expiryReminderDays), reverse=True)}
+    value = {**body.model_dump(), "expiryReminderDays": sorted(set(body.expiryReminderDays), reverse=True),
+             "trialReminderDays": sorted(set(body.trialReminderDays), reverse=True), "trialPostExpiryDays": sorted(set(body.trialPostExpiryDays))}
 
     def run(db):
         db.query("INSERT INTO system_settings(key, value) VALUES ('billing', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()", [value])
@@ -751,7 +835,9 @@ def rz_test():
 # ------------------------------------------------------------------ application settings (/platform-admin/config/app)
 def _app_status() -> dict:
     rows = query("SELECT updated_at FROM system_settings WHERE key = $1", [rs.SETTINGS_KEY]).rows
-    return {"fields": rs.describe(), "encryptionConfigured": encryption_available(), "updatedAt": rows[0]["updated_at"] if rows else None}
+    logo = email_logo.info()
+    return {"fields": rs.describe(), "encryptionConfigured": encryption_available(), "updatedAt": rows[0]["updated_at"] if rows else None,
+            "logo": {"hasLogo": bool(logo), "version": logo["version"] if logo else None, "updatedAt": logo["updatedAt"] if logo else None, "maxKb": email_logo.MAX_BYTES // 1024}}
 
 
 @app_config_router.get("")
@@ -782,3 +868,23 @@ def app_cfg_test_smtp():
         return ok(check_smtp())
     except Exception as e:  # noqa: BLE001
         raise bad_request(f"The mail server did not accept the settings: {e}")
+
+
+@app_config_router.put("/logo")
+def app_cfg_logo_save(request: Request, body: S.EmailLogoBody, op: OperatorCtx = Depends(require_operator)):
+    """The image shown in the header of every email (PNG or JPG, up to 500 KB)."""
+    def run(db):
+        saved = email_logo.save(db, body.contentType, body.data)
+        audit(db, actor_operator_id=op.operator.id, action="platform.email_logo_updated", entity_type="system_settings", entity_id=email_logo.KEY,
+              ip=client_ip(request), metadata={"bytes": saved["bytes"], "contentType": body.contentType})
+    with_tx(run)
+    return ok(_app_status())
+
+
+@app_config_router.delete("/logo")
+def app_cfg_logo_remove(request: Request, op: OperatorCtx = Depends(require_operator)):
+    def run(db):
+        email_logo.remove(db)
+        audit(db, actor_operator_id=op.operator.id, action="platform.email_logo_removed", entity_type="system_settings", entity_id=email_logo.KEY, ip=client_ip(request))
+    with_tx(run)
+    return ok(_app_status())

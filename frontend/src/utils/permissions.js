@@ -16,6 +16,9 @@ const MAP = {
   'clients.read': ALL,
   'clients.write': ['owner', 'admin', 'manager'],
   'clients.manage': ['owner', 'admin'],
+  'invoices.read': ALL,
+  'invoices.write': ['owner', 'admin', 'manager'],
+  'invoices.manage': ['owner', 'admin'],
 };
 
 /** `renewal` is optional: plain members may complete/pay only renewals assigned to them. */

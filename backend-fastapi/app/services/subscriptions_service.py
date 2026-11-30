@@ -9,8 +9,10 @@ from app.core.logging import logger
 from app.database.session import pool, query, with_tx
 from app.notifications import email_templates as tpl
 from app.notifications.mailer import send_mail
-from app.services.entitlements import SUBSCRIPTION_SQL, access_for, billing_settings, plan_highlights
+from app.services.entitlements import SUBSCRIPTION_SQL, access_for, billing_settings, effective_plan_entitlements, plan_highlights
 from app.services.payments_service import record_event
+from app.services import trial_service as _trial
+from app.services.pricing import quote
 from app.utils.http import iso
 from app.utils.money import exponent_of
 from app.utils.pagination import page_rows
@@ -32,7 +34,7 @@ def subscription_dto(s, settings, now: Optional[datetime] = None):
     return {
         "number": s["seq_no"], "id": s["id"],
         "plan": {"code": s["plan_code"], "name": s["plan_name"], "audience": s["audience"],
-                 "highlights": plan_highlights({"limits": s["limits"], "features": s["features"]})},
+                 "highlights": plan_highlights(effective_plan_entitlements(s))},
         "status": access["status"], "storedStatus": s["status"], "accessMode": access["mode"],
         "billingModel": s["billing_model"], "billingInterval": s["billing_interval"],
         "country": s["country_code"], "currency": s["currency_code"],
@@ -41,13 +43,35 @@ def subscription_dto(s, settings, now: Optional[datetime] = None):
         "currentPeriodStart": s["current_period_start"], "currentPeriodEnd": s["current_period_end"],
         "graceEndsAt": access["graceEndsAt"], "cancelAtPeriodEnd": s["cancel_at_period_end"],
         "cancelledAt": s["cancelled_at"], "startedAt": s["started_at"],
+        "trial": _trial.trial_block(s, access, now),
+        "paidStartedAt": s.get("paid_started_at"), "paidEndsAt": s.get("paid_ends_at"), "trialConvertedAt": s.get("trial_converted_at"),
     }
 
 
 def get_mine(user_id) -> dict:
     settings = billing_settings()
     rows = query(f"{SUBSCRIPTION_SQL} WHERE s.user_id = $1", [user_id]).rows
-    return {"subscription": subscription_dto(rows[0] if rows else None, settings), "graceDays": settings["graceDays"]}
+    dto = subscription_dto(rows[0] if rows else None, settings)
+    notices = []
+    if dto and rows[0]["billing_model"] == "trial":
+        _live_trial_price(dto["trial"], rows[0])
+        notices = _trial.my_notices(user_id)
+    elif dto and rows[0].get("trial_converted_at"):
+        notices = _trial.my_notices(user_id)  # the "your subscription is active" confirmation
+    return {"subscription": dto, "graceDays": settings["graceDays"], "trialGraceDays": settings["trialGraceDays"], "notices": notices}
+
+
+def _live_trial_price(trial, s) -> None:
+    """The upgrade price the customer will actually be asked to pay today (country, billing period and tax from the current price list).
+    Falls back to the price seen at sign-up when the plan no longer has one."""
+    if not trial or trial.get("unavailable"):
+        return
+    try:
+        q = quote(pool, planCode=s["plan_code"], interval=s["billing_interval"], country=s["country_code"])
+        trial.update(amountMinor=q["amountMinor"], taxMinor=q["taxMinor"], totalMinor=q["totalMinor"], currency=q["currency"], taxInclusive=q["taxInclusive"],
+                     taxLabel=q["market"]["tax_label"], taxNote=q["market"]["tax_note"], exponent=_exp(q["currency"]), priceIsCurrent=True)
+    except Exception:  # noqa: BLE001
+        trial.update(exponent=_exp(trial["currency"]) if trial.get("currency") else None, priceIsCurrent=False)
 
 
 def history(user_id, page: int, page_size: int):
@@ -195,4 +219,5 @@ def run_lifecycle(now: Optional[datetime] = None) -> dict:
                      {"days": d})
         if sent:
             out["reminders"] += 1
+    out.update(_trial.run_jobs(now))
     return out

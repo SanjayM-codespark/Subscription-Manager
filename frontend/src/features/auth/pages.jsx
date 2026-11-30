@@ -37,10 +37,11 @@ export function applyServerError(err, setError) {
 }
 
 export function LoginPage() {
-  const { login, user, loading } = useAuth();
+  const { login, verifyOtp, user, loading } = useAuth();
   const navigate = useNavigate();
   const loc = useLocation();
   const [serverError, setServerError] = useState('');
+  const [otp, setOtp] = useState(null); // { challenge, email, ... } while the emailed code is awaited
   const [unverified, setUnverified] = useState(null); // email awaiting verification
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(z.object({ email: z.string().trim().email('Enter a valid email'), password: z.string().min(1, 'Enter your password') })),
@@ -50,12 +51,17 @@ export function LoginPage() {
   if (user) return <Navigate to={dest} replace />;
   const submit = async (v) => {
     setServerError('');
-    try { await login(v); navigate(dest, { replace: true }); } catch (e) {
+    try {
+      const res = await login(v);
+      if (res?.otpRequired) { setOtp(res); return; }
+      navigate(dest, { replace: true });
+    } catch (e) {
       const err = apiError(e);
       if (err.code === 'EMAIL_NOT_VERIFIED') setUnverified(v.email.trim().toLowerCase()); else setServerError(err.message);
     }
   };
   if (unverified) return <CheckEmail email={unverified} onBack={() => setUnverified(null)} signingIn />;
+  if (otp) return <OtpStep otp={otp} onBack={() => setOtp(null)} onVerify={async (code) => { await verifyOtp({ challenge: otp.challenge, code }); navigate(dest, { replace: true }); }} />;
   return (
     <AuthShell title="Sign in" footer={<>New here? <a href={`${import.meta.env.BASE_URL}#pricing`}>See plans and pricing</a></>}>
       <form className="stack" onSubmit={handleSubmit(submit)} noValidate>
@@ -64,6 +70,52 @@ export function LoginPage() {
         <Field label="Password" type="password" autoComplete="current-password" error={errors.password?.message} {...register('password')} />
         <Button type="submit" icon="signin" loading={isSubmitting}>Sign in</Button>
         <Link to="/forgot-password">Forgot your password?</Link>
+      </form>
+    </AuthShell>
+  );
+}
+
+/** Second step of two-step sign-in: the 6-digit code emailed to the account holder. */
+export function OtpStep({ otp, onVerify, onBack }) {
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [wait, setWait] = useState(otp.resendAfterSeconds ?? 30);
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    if (wait <= 0) return undefined;
+    const t = setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => clearTimeout(t);
+  }, [wait]);
+  const valid = /^\d{6}$/.test(code);
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!valid) { setError('Enter the 6-digit code'); return; }
+    setBusy(true); setError(''); setInfo('');
+    try { await onVerify(code); } catch (err) {
+      const a = apiError(err);
+      setError(a.message);
+      if (a.code === 'OTP_EXPIRED') setExpired(true);
+      setCode('');
+    } finally { setBusy(false); }
+  };
+  const resend = async () => {
+    setError(''); setInfo('');
+    try { const r = await auth.resendOtp({ challenge: otp.challenge }); setWait(r.resendAfterSeconds ?? 30); setInfo('A new code is on its way.'); } catch (err) {
+      const a = apiError(err); setError(a.message); if (a.code === 'OTP_EXPIRED' || a.code === 'OTP_RESEND_LIMIT') setExpired(true);
+    }
+  };
+  return (
+    <AuthShell title="Enter your sign-in code" footer={<button type="button" className="linklike" onClick={onBack}>Back to sign in</button>}>
+      <form className="stack" onSubmit={submit} noValidate>
+        <p>We sent a 6-digit code to <strong>{otp.email}</strong>. It is valid for {Math.round((otp.expiresInSeconds ?? 600) / 60)} minutes. Check your spam folder if it does not arrive.</p>
+        {error && <div className="form-error" role="alert">{error}</div>}
+        {info && <div className="form-success" role="status"><Icon name="success" />{info}</div>}
+        <Field label="Sign-in code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="123456" value={code} disabled={expired}
+          onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+        <Button type="submit" icon="signin" loading={busy} disabled={expired}>Verify and sign in</Button>
+        {!expired && <Button type="button" variant="secondary" icon="send" disabled={wait > 0} onClick={resend}>{wait > 0 ? `Resend code in ${wait}s` : 'Resend code'}</Button>}
       </form>
     </AuthShell>
   );
@@ -102,7 +154,7 @@ export function InviteRegisterPage() {
     // an invitation link already proved the mailbox, so those accounts continue straight to the invitation;
     // everyone else must click the link we just emailed before they can sign in
     if (invite) {
-      try { await login({ email, password: pw }); navigate(back, { replace: true }); return; } catch (e) { if (apiError(e).code !== 'EMAIL_NOT_VERIFIED') { setServerError(apiError(e).message); return; } }
+      try { const res = await login({ email, password: pw }); navigate(res?.otpRequired ? '/login' : back, { replace: true }); return; } catch (e) { if (apiError(e).code !== 'EMAIL_NOT_VERIFIED') { setServerError(apiError(e).message); return; } }
     }
     setPending(email.trim().toLowerCase());
   };

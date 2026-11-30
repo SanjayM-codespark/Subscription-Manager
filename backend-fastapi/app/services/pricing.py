@@ -58,6 +58,16 @@ def price_dto(p, m) -> dict:
     }
 
 
+def trial_offer(plan, country_code) -> Optional[dict]:
+    """The free trial a plan offers in a market, or None. Decided from the stored plan, never from anything the browser sends."""
+    if not plan.get("trial_enabled") or not country_code:
+        return None
+    countries = plan.get("trial_countries")
+    if countries and country_code not in countries:
+        return None
+    return {"days": int(plan["trial_days"]), "unit": "day"}
+
+
 def plan_dto(p, prices, market) -> dict:
     by_interval = {}
     for i in p["billing_intervals"]:
@@ -73,6 +83,7 @@ def plan_dto(p, prices, market) -> dict:
         "code": p["code"], "name": p["name"], "description": p["description"], "audience": p["audience"],
         "recommended": p["is_recommended"], "intervals": p["billing_intervals"], "highlights": plan_highlights(p),
         "limits": normalize_limits(p["limits"]), "features": normalize_features(p["features"]), "prices": by_interval,
+        "trial": trial_offer(p, market["country_code"] if market else None),
     }
 
 

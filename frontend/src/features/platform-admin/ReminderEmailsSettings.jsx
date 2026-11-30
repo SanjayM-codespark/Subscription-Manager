@@ -10,6 +10,7 @@ const MAILS = [
   ['reminder', 'Your own renewals', 'email', 'Sent to the people in a workspace when one of their own renewals is coming up (the email channel of the reminder schedule).'],
   ['client', 'Client reminder', 'clients', 'Sent to a client\'s contacts when a service we sold them is due. Clients never see a link into the app.'],
   ['internal', 'Internal reminder', 'team', 'Sent to our own team about the same client service.'],
+  ['invoice', 'Invoice email', 'invoice', 'Sent to a client with the invoice PDF attached: renewal reminders that carry the invoice, and invoices emailed from Invoice Management.'],
 ];
 
 function MailEditor({ kind, title, icon, intro, value, onChange, placeholders }) {

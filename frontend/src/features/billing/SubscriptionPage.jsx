@@ -11,6 +11,7 @@ import { Icon } from '../../components/common/Icon.jsx';
 import { PricingSection } from '../../pages/pricing.jsx';
 import { SUB_TONE, TX_TONE, formatDate, formatDateTime, formatMinor, intervalAdj, statusText, toneIcon } from '../../utils/format.js';
 import { openCheckout } from './razorpay.js';
+import { TrialCard } from './TrialCard.jsx';
 
 const LIMIT_LABEL = {
   maxActiveRenewals: 'Active renewals', maxCustomCategories: 'Custom categories', maxMembers: 'Team members', maxCompanies: 'Company workspaces you own',
@@ -18,6 +19,8 @@ const LIMIT_LABEL = {
 const EVENT_LABEL = {
   activated: 'Subscription started', renewed: 'Renewed', plan_changed: 'Plan changed', cancelled: 'Cancelled', resumed: 'Cancellation undone',
   past_due: 'Term ended (grace period)', expired: 'Expired', granted: 'Granted by the platform team', refund: 'Refund',
+  trial_started: 'Free trial started', trial_grace: 'Trial ended (grace period)', trial_expired: 'Trial expired', trial_converted: 'Upgraded from free trial',
+  trial_extended: 'Trial extended', trial_suspend: 'Trial suspended', trial_resume: 'Trial resumed', trial_cancel: 'Trial cancelled', trial_denied: 'Free trial not available',
 };
 
 /** Starts a payment for this customer and finishes only when the server confirms it. */
@@ -81,8 +84,9 @@ export function SubscriptionPage() {
   return (
     <>
       <PageHeader icon="card" title="Subscription" subtitle="Your plan, renewal date, payments and history." />
-      <Async state={me}>{({ subscription: s, graceDays }) => (
+      <Async state={me}>{({ subscription: s, graceDays, notices }) => (
         <>
+          {s?.trial && <TrialCard subscription={s} notices={notices} onChanged={refresh} />}
           <Card icon="plans" title="Your plan">
             {!s ? (
               <EmptyState icon="plans" title="You do not have a subscription of your own" text="You can still use companies you were invited to. Choose a plan to use your personal workspace and create your own." action={<Button icon="card" onClick={() => setChoosing(true)}>Choose a plan</Button>} />
@@ -92,11 +96,12 @@ export function SubscriptionPage() {
                   <h3>{s.plan.name}</h3>
                   <Badge tone={SUB_TONE[s.status]} icon={toneIcon(SUB_TONE[s.status])}>{statusText(s.status)}</Badge>
                   {s.billingModel === 'complimentary' && <Badge tone="info">Granted by the platform team</Badge>}
+                  {s.billingModel === 'trial' && <Badge tone="info" icon="trial">Free trial</Badge>}
                 </div>
                 <dl className="kv">
-                  {s.billingModel !== 'complimentary' && <><dt>Billing</dt><dd>{intervalAdj(s.billingInterval)} · {formatMinor(s.totalMinor, s.currency, s.exponent)} {s.currency} ({s.country})</dd></>}
-                  <dt>Term</dt><dd>{s.currentPeriodEnd ? <>{formatDate(s.currentPeriodStart)} to <strong>{formatDate(s.currentPeriodEnd)}</strong></> : 'No end date'}</dd>
-                  <dt>Renewal</dt><dd>{s.billingModel === 'complimentary' ? 'Not billed' : s.cancelAtPeriodEnd ? <>Cancelled. Access continues until {formatDate(s.currentPeriodEnd)}.</> : 'Not automatic. Pay again before the term ends to keep going.'}</dd>
+                  {s.billingModel !== 'complimentary' && s.billingModel !== 'trial' && <><dt>Billing</dt><dd>{intervalAdj(s.billingInterval)} · {formatMinor(s.totalMinor, s.currency, s.exponent)} {s.currency} ({s.country})</dd></>}
+                  <dt>{s.billingModel === 'trial' ? 'Trial period' : 'Term'}</dt><dd>{s.currentPeriodEnd ? <>{formatDate(s.currentPeriodStart)} to <strong>{formatDate(s.currentPeriodEnd)}</strong></> : s.billingModel === 'trial' ? 'Starts when you verify your email' : 'No end date'}</dd>
+                  <dt>Renewal</dt><dd>{s.billingModel === 'complimentary' ? 'Not billed' : s.billingModel === 'trial' ? 'Nothing is charged automatically. Upgrade to continue after the trial.' : s.cancelAtPeriodEnd ? <>Cancelled. Access continues until {formatDate(s.currentPeriodEnd)}.</> : 'Not automatic. Pay again before the term ends to keep going.'}</dd>
                 </dl>
                 {s.status === 'past_due' && <p className="form-notice" role="status"><Icon name="warning" />Your term ended on {formatDate(s.currentPeriodEnd)}. Full access continues until {formatDate(s.graceEndsAt)} ({graceDays} days). Renew to avoid a read-only workspace.</p>}
                 {s.status === 'expired' && <p className="form-error" role="alert">Your subscription has ended. Your data is safe and can be viewed, but nothing can be added or changed and reminders are paused until you renew.</p>}
@@ -107,7 +112,7 @@ export function SubscriptionPage() {
                       Renew now · {formatMinor(s.totalMinor, s.currency, s.exponent)}
                     </Button>
                   )}
-                  <Button variant="secondary" icon="plans" onClick={() => setChoosing((v) => !v)}>{choosing ? 'Hide plans' : 'Change plan'}</Button>
+                  <Button variant="secondary" icon="plans" onClick={() => setChoosing((v) => !v)}>{choosing ? 'Hide plans' : s.billingModel === 'trial' ? 'Choose a different plan' : 'Change plan'}</Button>
                   {s.billingModel === 'fixed_term' && !s.cancelAtPeriodEnd && s.accessMode !== 'restricted' && <Button variant="secondary" icon="cancel" onClick={() => setConfirm('cancel')}>Cancel subscription</Button>}
                   {s.cancelAtPeriodEnd && s.accessMode === 'full' && <Button variant="secondary" icon="retry" onClick={() => act(api.resume, 'Cancellation undone')}>Keep my subscription</Button>}
                 </div>

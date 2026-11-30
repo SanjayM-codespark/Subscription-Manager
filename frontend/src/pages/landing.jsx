@@ -254,6 +254,7 @@ const FAQS = [
   ['Can I record payments made outside the application?', 'Yes. You can record a payment against a renewal, add its date and amount, and attach a receipt. The application keeps the history but does not pay your renewals for you.'],
   ['How does subscription pricing vary by country?', 'Each plan has a price set for each supported country, in that country\'s currency. We use your approximate location to show the matching prices. If plans are not priced for your country, the United States prices are shown instead.'],
   ['How do I access my account after registration?', 'Choose a plan, enter your details and pay. Your account is activated only after the payment is confirmed, then you receive an email with a link to verify your address. After that you can sign in with Login.'],
+  ['Is there a free trial?', 'Plans that show a free trial let you start without entering any payment details. Register, verify your email and use the plan for the trial period. Nothing is charged automatically: when the trial ends you can upgrade to the paid plan, or keep a read-only account with your data intact.'],
   ['What happens when my subscription expires?', 'Subscriptions do not renew automatically; you pay again to extend them. When a paid term ends there is a short grace period. After that your workspace becomes read-only: your data is kept and can still be viewed, but nothing can be added or changed and reminders pause until you renew.'],
 ];
 

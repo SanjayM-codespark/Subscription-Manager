@@ -24,9 +24,10 @@ export function TaxNote({ price }) {
   return <small className="muted">{price.taxNote || 'Applicable taxes are not included.'}</small>;
 }
 
-export function PlanCard({ plan, interval, market, action }) {
+export function PlanCard({ plan, interval, market, action, showTrial = true }) {
   const price = plan.prices[interval];
   const yearly = interval === 'year';
+  const trial = showTrial && price ? plan.trial : null;
   return (
     <article className={`plan-card ${plan.recommended ? 'is-recommended' : ''}`} aria-labelledby={`plan-${plan.code}`}>
       {plan.recommended && <Badge tone="info" icon="star">Best value</Badge>}
@@ -42,6 +43,13 @@ export function PlanCard({ plan, interval, market, action }) {
         </div>
       ) : (
         <div className="plan-price"><span className="muted">Not available in {market?.name ?? 'your country'} for {intervalAdj(interval).toLowerCase()} billing.</span></div>
+      )}
+      {trial && (
+        <div className="plan-trial">
+          <Badge tone="success" icon="trial">Free trial available</Badge>
+          <strong className="plan-trial-days">{trial.days} {trial.days === 1 ? 'Day' : 'Days'} Free Trial</strong>
+          <small className="muted">No payment details needed. After the trial, upgrade to the paid plan ({formatMinor(price.totalMinor, price.currency, price.exponent)} {price.currency}, {yearly ? 'billed yearly' : 'billed monthly'}) to continue using the service.</small>
+        </div>
       )}
       <ul className="plan-features">
         {plan.highlights.map((h) => <li key={h}><Icon name="success" />{h}</li>)}
@@ -88,14 +96,21 @@ export function PricingSection({ country: pinned, embedded, action }) {
       {pricing.data && !pricing.data.unavailable && (
         <div className="plans">
           {pricing.data.plans.map((p) => (
-            <PlanCard key={p.code} plan={p} interval={shown} market={pricing.data.market} action={(price) => (
-              price && action ? action(p, price, { interval: shown, countryCode: pricing.data.market.countryCode }) : price ? (
-                <Link className={`btn ${p.recommended ? 'btn-primary' : 'btn-secondary'}`} to={`/register?plan=${p.code}&interval=${shown}&country=${pricing.data.market.countryCode}`}
-                  onClick={() => saveChoice({ planCode: p.code, interval: shown, country: pricing.data.market.countryCode, currency: price.currency, totalMinor: price.totalMinor })}>
-                  <Icon name="card" />Choose {p.name}
-                </Link>
-              ) : <Button variant="secondary" disabled>Unavailable</Button>
-            )} />
+            <PlanCard key={p.code} plan={p} interval={shown} market={pricing.data.market} showTrial={!action} action={(price) => {
+              if (price && action) return action(p, price, { interval: shown, countryCode: pricing.data.market.countryCode });
+              if (!price) return <Button variant="secondary" disabled>Unavailable</Button>;
+              const base = `/register?plan=${p.code}&interval=${shown}&country=${pricing.data.market.countryCode}`;
+              const remember = () => saveChoice({ planCode: p.code, interval: shown, country: pricing.data.market.countryCode, currency: price.currency, totalMinor: price.totalMinor });
+              // a plan with a free trial leads with it; paying straight away stays one click away
+              return p.trial ? (
+                <>
+                  <Link className={`btn ${p.recommended ? 'btn-primary' : 'btn-secondary'}`} to={`${base}&trial=1`} onClick={remember}><Icon name="trial" />Start Free Trial</Link>
+                  <Link className="plan-subscribe-link" to={base} onClick={remember}>Or subscribe now</Link>
+                </>
+              ) : (
+                <Link className={`btn ${p.recommended ? 'btn-primary' : 'btn-secondary'}`} to={base} onClick={remember}><Icon name="card" />Choose {p.name}</Link>
+              );
+            }} />
           ))}
           {pricing.data.plans.length === 0 && <p className="muted">Plans will be published soon.</p>}
         </div>

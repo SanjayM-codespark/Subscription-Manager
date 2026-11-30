@@ -3,7 +3,7 @@ from __future__ import annotations
 import smtplib
 from email.message import EmailMessage
 from email.utils import make_msgid
-from typing import Any
+from typing import Any, Optional
 
 from app.core.config import env
 from app.core.logging import logger
@@ -41,10 +41,11 @@ def check_smtp() -> dict:
     return {"host": host, "port": port, "from": rs.get("MAIL_FROM")}
 
 
-def send_mail(*, to: str, subject: str, html: str, text: str) -> dict[str, Any]:
-    """Returns provider info; raises on failure so callers (the worker) can retry."""
+def send_mail(*, to: str, subject: str, html: str, text: str, attachments: Optional[list[dict]] = None) -> dict[str, Any]:
+    """Returns provider info; raises on failure so callers (the worker) can retry.
+    attachments: [{'filename', 'content' (bytes), 'mime' (e.g. 'application/pdf')}]."""
     if env.NODE_ENV == "test":
-        outbox.append({"to": to, "subject": subject, "html": html, "text": text})
+        outbox.append({"to": to, "subject": subject, "html": html, "text": text, "attachments": attachments or []})
         return {"provider": "test"}
     host = rs.get("SMTP_HOST")
     if not host:
@@ -57,6 +58,9 @@ def send_mail(*, to: str, subject: str, html: str, text: str) -> dict[str, Any]:
     msg["Message-ID"] = make_msgid()
     msg.set_content(text)
     msg.add_alternative(html, subtype="html")
+    for a in attachments or []:
+        maintype, _, subtype = (a.get("mime") or "application/octet-stream").partition("/")
+        msg.add_attachment(a["content"], maintype=maintype, subtype=subtype or "octet-stream", filename=a["filename"])
     server = _connect(host, int(rs.get("SMTP_PORT") or 587), rs.get("SMTP_USER"), rs.get("SMTP_PASS"), 15)
     try:
         server.send_message(msg)

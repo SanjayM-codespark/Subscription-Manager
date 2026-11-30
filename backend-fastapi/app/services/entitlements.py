@@ -70,6 +70,11 @@ DEFAULT_BILLING_SETTINGS = {
     "expiryReminderDays": [7, 1],
     "pendingRegistrationHours": 24,
     "unsupportedCountryBehavior": "fallback",
+    # free trials
+    "trialGraceDays": 0,                  # days of full access after a trial ends (0 = none)
+    "trialAfterGrace": "expired",         # status once the trial (and its grace) is over: expired | suspended
+    "trialReminderDays": [7, 3, 1],       # reminders before the trial ends (the end date itself is always reminded)
+    "trialPostExpiryDays": [3],           # follow-up reminders after the trial ended and nothing was paid
 }
 
 
@@ -88,6 +93,8 @@ def access_for(sub: Optional[dict], settings: dict, now: Optional[datetime] = No
     now = now or _now()
     if not sub:
         return {"mode": "none", "status": "none", "periodEnd": None, "graceEndsAt": None}
+    if sub.get("billing_model") == "trial":
+        return trial_access(sub, settings, now)
     end = sub.get("current_period_end")
     if sub["status"] in ("pending", "payment_failed"):
         return {"mode": "restricted", "status": sub["status"], "periodEnd": end, "graceEndsAt": None}
@@ -102,6 +109,33 @@ def access_for(sub: Optional[dict], settings: dict, now: Optional[datetime] = No
     return {"mode": "restricted", "status": "expired", "periodEnd": end, "graceEndsAt": grace_ends}
 
 
+def trial_access(sub: dict, settings: dict, now: datetime) -> dict:
+    """Access during a free trial. Only the stored state 'trialing' or 'grace_period' can ever open access, and then only
+    while the dates allow it: a trial that is stored as expired, suspended or cancelled stays closed whatever the date says."""
+    status, end = sub["status"], sub.get("trial_ends_at")
+    closed = {"mode": "restricted", "periodEnd": end, "graceEndsAt": None}
+    if status in ("pending", "cancelled", "suspended") or not end:
+        return {**closed, "status": status}
+    if status == "expired":
+        return {**closed, "status": "expired"}
+    if now <= end:
+        return {"mode": "full", "status": "trialing", "periodEnd": end, "graceEndsAt": None}
+    grace_days = int(settings.get("trialGraceDays") or 0)
+    grace_ends = end + timedelta(days=grace_days)
+    if grace_days > 0 and now <= grace_ends:
+        return {"mode": "grace", "status": "grace_period", "periodEnd": end, "graceEndsAt": grace_ends}
+    return {**closed, "graceEndsAt": grace_ends if grace_days > 0 else None, "status": "suspended" if settings.get("trialAfterGrace") == "suspended" else "expired"}
+
+
+def effective_plan_entitlements(sub: dict) -> dict:
+    """What the subscription's plan grants. A trial keeps the limits and features it was given at sign-up, so editing the
+    plan later never changes a trial that is already running."""
+    snap = sub.get("trial_entitlements") if sub.get("billing_model") == "trial" else None
+    if snap:
+        return {"limits": normalize_limits(snap.get("limits")), "features": normalize_features(snap.get("features"))}
+    return {"limits": normalize_limits(sub["limits"]), "features": normalize_features(sub["features"])}
+
+
 SUBSCRIPTION_SQL = """SELECT s.*, p.code AS plan_code, p.name AS plan_name, p.audience, p.limits, p.features
   FROM subscriptions s JOIN subscription_plans p ON p.id = s.plan_id"""
 
@@ -113,13 +147,14 @@ def user_entitlements(db, user_id, now: Optional[datetime] = None) -> dict:
     sub = rows[0] if rows else None
     access = access_for(sub, settings, now)
     live = access["mode"] in ("full", "grace")
+    granted = effective_plan_entitlements(sub) if sub else {"limits": {}, "features": normalize_features({})}
     return {
         "payerUserId": user_id,
         "subscription": sub,
         "plan": {"id": sub["plan_id"], "code": sub["plan_code"], "name": sub["plan_name"]} if sub else None,
         "access": access,
-        "limits": normalize_limits(sub["limits"]) if live else {},
-        "features": normalize_features(sub["features"]) if live else normalize_features({}),
+        "limits": granted["limits"] if live else {},
+        "features": granted["features"] if live else normalize_features({}),
         "writable": live,
     }
 

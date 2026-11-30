@@ -10,6 +10,7 @@ from app.database.session import pool, query, with_tx
 from app.notifications import email_templates as tpl
 from app.notifications.mailer import send_mail
 from app.services.audit import audit
+from app.services.trial_service import remaining_days as trial_remaining
 from app.services.entitlements import (assert_feature, assert_within_limit, usage, user_entitlements,
                                        workspace_entitlements)
 from app.utils.pagination import like_pattern, page_rows
@@ -41,6 +42,9 @@ def entitlement_summary(workspace, user_id) -> dict:
         "periodEnd": ent["access"]["periodEnd"], "graceEndsAt": ent["access"]["graceEndsAt"],
         "writable": ent["writable"], "limits": ent["limits"], "features": ent["features"], "usage": used,
         "youArePayer": ent["payerUserId"] == user_id,
+        # set while the owner is on a free trial, so the app can say "trial" instead of "subscription"
+        "trial": ({"endsAt": ent["subscription"]["trial_ends_at"], "remainingDays": trial_remaining(ent["subscription"]["trial_ends_at"])}
+                  if ent["subscription"] and ent["subscription"]["billing_model"] == "trial" and ent["subscription"]["trial_ends_at"] else None),
     }
 
 

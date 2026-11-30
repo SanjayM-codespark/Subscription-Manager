@@ -110,7 +110,12 @@ def create_user_order(user, planCode, interval, countryCode=None, expectedTotalM
         sub = rows[0] if rows else None
         q = quote(db, planCode=planCode, interval=interval, country=countryCode or (sub["country_code"] if sub else None),
                   expected=expected_of({"expectedTotalMinor": expectedTotalMinor, "expectedCurrency": expectedCurrency}))
-        type_ = "renewal" if sub and sub["billing_model"] != "complimentary" and sub["plan_id"] == q["plan"]["id"] else "plan_change"
+        if sub and sub["billing_model"] == "trial" and sub["admin_hold"]:
+            raise AppError(403, "SUBSCRIPTION_ON_HOLD", "This trial was suspended or cancelled by our team, so it cannot be upgraded here. Please contact support.")
+        if sub and sub["billing_model"] == "trial":
+            type_ = "trial_conversion"
+        else:
+            type_ = "renewal" if sub and sub["billing_model"] not in ("complimentary", "trial") and sub["plan_id"] == q["plan"]["id"] else "plan_change"
         full = db.query("SELECT phone FROM users WHERE id = $1", [user.id]).rows
         return _open_order(db, user={"id": user.id, "email": user.email, "full_name": user.fullName, "phone": full[0]["phone"] if full else None},
                            q=q, type=type_, subscription_id=sub["id"] if sub else None)
@@ -128,8 +133,11 @@ def _apply_subscription(db, tx, user_id) -> dict:
                   and sub["current_period_end"] > now and sub["status"] != "expired")
     start = sub["current_period_end"] if extend else now
     end = add_months_utc(start, months)
+    converting = bool(sub and sub["billing_model"] == "trial")
     if not sub:
         type_ = "activated"
+    elif converting:
+        type_ = "trial_converted"
     elif sub["plan_id"] != tx["plan_id"]:
         type_ = "plan_changed"
     elif sub["billing_model"] == "complimentary":
@@ -140,15 +148,22 @@ def _apply_subscription(db, tx, user_id) -> dict:
         row = db.query(
             """UPDATE subscriptions SET plan_id = $2, status = 'active', billing_model = 'fixed_term', billing_interval = $3, country_code = $4, currency_code = $5,
               amount_minor = $6, tax_minor = $7, total_minor = $8, current_period_start = $9, current_period_end = $10,
-              cancel_at_period_end = false, cancelled_at = NULL, provider = 'razorpay' WHERE id = $1 RETURNING *""",
-            [sub["id"], tx["plan_id"], tx["billing_interval"], tx["country_code"], tx["currency_code"], tx["amount_minor"], tx["tax_minor"], tx["total_minor"], start, end],
+              cancel_at_period_end = false, cancelled_at = NULL, provider = 'razorpay',
+              paid_started_at = COALESCE(paid_started_at, $9), paid_ends_at = $10,
+              trial_converted_at = CASE WHEN $11 THEN now() ELSE trial_converted_at END, price_id = $12
+        WHERE id = $1 RETURNING *""",
+            [sub["id"], tx["plan_id"], tx["billing_interval"], tx["country_code"], tx["currency_code"], tx["amount_minor"], tx["tax_minor"], tx["total_minor"], start, end,
+             converting, tx["price_id"]],
         ).rows[0]
+        if converting:
+            from app.services.trial_service import on_converted  # imported here: trial_service imports this module
+            on_converted(db, sub, row, now)
     else:
         row = db.query(
             """INSERT INTO subscriptions(user_id, plan_id, status, billing_model, billing_interval, country_code, currency_code, amount_minor, tax_minor, total_minor,
-              current_period_start, current_period_end, provider)
-       VALUES ($1,$2,'active','fixed_term',$3,$4,$5,$6,$7,$8,$9,$10,'razorpay') RETURNING *""",
-            [user_id, tx["plan_id"], tx["billing_interval"], tx["country_code"], tx["currency_code"], tx["amount_minor"], tx["tax_minor"], tx["total_minor"], start, end],
+              current_period_start, current_period_end, provider, paid_started_at, paid_ends_at, price_id)
+       VALUES ($1,$2,'active','fixed_term',$3,$4,$5,$6,$7,$8,$9,$10,'razorpay',$9,$10,$11) RETURNING *""",
+            [user_id, tx["plan_id"], tx["billing_interval"], tx["country_code"], tx["currency_code"], tx["amount_minor"], tx["tax_minor"], tx["total_minor"], start, end, tx["price_id"]],
         ).rows[0]
     record_event(db, subscriptionId=row["id"], userId=user_id, type=type_, from_=sub["status"] if sub else None, to="active", planId=tx["plan_id"],
                  transactionId=tx["id"], periodStart=start, periodEnd=end,
@@ -197,8 +212,12 @@ def apply_provider_payment(transaction_id, payment: dict, source: str) -> dict:
                 reg = db.query("SELECT * FROM pending_registrations WHERE id = $1 FOR UPDATE", [tx["registration_id"]]).rows[0]
                 r = _activate_registration(db, reg, tx)
                 user_id, created, problem = r["userId"], r["created"], r.get("problem")
-            period = _apply_subscription(db, tx, user_id) if user_id else None
-            reason = ("Paid, but the email address was registered by someone else meanwhile. Contact the customer and refund or merge." if problem == "email_taken"
+            held = bool(user_id and db.query("SELECT 1 FROM subscriptions WHERE user_id = $1 AND billing_model = 'trial' AND admin_hold", [user_id]).rowcount)
+            if held:
+                problem = "on_hold"  # an operator hold is never lifted by a payment: the money is recorded and the team decides
+            period = _apply_subscription(db, tx, user_id) if user_id and not held else None
+            reason = ("Paid while the trial was on hold. Contact the customer and refund, or lift the hold and convert it." if problem == "on_hold"
+                      else "Paid, but the email address was registered by someone else meanwhile. Contact the customer and refund or merge." if problem == "email_taken"
                       else "Paid after the registration expired. Contact the customer and refund or recreate the account." if problem == "registration_expired" else None)
             upd = db.query(
                 """UPDATE subscription_transactions SET status = 'paid', provider_payment_id = $2, payment_method = $3, paid_at = now(), failure_code = $4, failure_reason = $5,
@@ -246,7 +265,7 @@ def _after_settle(done: dict) -> None:
             if done.get("created"):
                 send_mail(to=tx["customer_email"], **tpl.paid_and_activated(tx["customer_name"], **base, verifyToken=create_verification_token(tx["user_id"])))
             else:
-                send_mail(to=tx["customer_email"], **tpl.payment_receipt(tx["customer_name"], **base, renewal=tx["type"] != "initial"))
+                send_mail(to=tx["customer_email"], **tpl.payment_receipt(tx["customer_name"], **base, renewal=tx["type"] in ("renewal", "plan_change")))
         except Exception:
             query("UPDATE subscription_transactions SET receipt_sent_at = NULL WHERE id = $1", [tx["id"]])
             raise

@@ -9,6 +9,7 @@ import { DataTable } from '../../components/common/DataTable.jsx';
 import { useToast } from '../../components/common/Toast.jsx';
 import { Icon } from '../../components/common/Icon.jsx';
 import { PlanCard } from '../../pages/pricing.jsx';
+import { TrialAdminCard } from './PlatformTrials.jsx';
 import { SUB_TONE, TX_TONE, downloadBlob, formatDate, formatDateTime, formatMinor, intervalAdj, statusText, toneIcon } from '../../utils/format.js';
 
 const Money = ({ minor, currency, exponent }) => <>{formatMinor(minor, currency, exponent)} <span className="muted">{currency}</span></>;
@@ -128,6 +129,7 @@ export function BillingPlans() {
             { key: 'n', header: 'Plan', sortKey: 'name', render: (p) => <><strong>{p.name}</strong> {p.isRecommended && <Badge tone="info" icon="star">Recommended</Badge>}<br /><small className="muted">{p.code} · {p.audience}</small></> },
             { key: 'i', header: 'Billing', render: (p) => p.billingIntervals.map(intervalAdj).join(', ') },
             { key: 'pr', header: 'Prices by country', render: (p) => (p.priceRows.length ? <div className="price-lines">{p.priceRows.map((r) => <small key={r.countryCode}><strong>{r.countryCode}</strong> {priceSummary(r)}</small>)}</div> : <span className="muted">No prices yet</span>) },
+            { key: 'tr', header: 'Free trial', render: (p) => (p.trialEnabled ? <Badge tone="success" icon="trial">{p.trialDays} days</Badge> : <span className="muted">Off</span>) },
             { key: 'su', header: 'Subscribers', render: (p) => p.subscribers },
             { key: 'p', header: 'Published', render: (p) => <Badge tone={p.isPublished ? 'success' : 'neutral'} icon={p.isPublished ? 'success' : undefined}>{p.isPublished ? 'Published' : 'Hidden'}</Badge> },
             { key: 'o', header: 'Order', sortKey: 'order', render: (p) => p.sortOrder },
@@ -168,6 +170,7 @@ function PlanForm({ plan, catalog, countries, onDone }) {
   const [f, setF] = useState(() => ({
     code: plan?.code ?? '', name: plan?.name ?? '', description: plan?.description ?? '', audience: plan?.audience ?? 'personal',
     intervals: plan?.billingIntervals ?? ['month', 'year'], isPublished: plan?.isPublished ?? false, isRecommended: plan?.isRecommended ?? false, sortOrder: plan?.sortOrder ?? 100,
+    trialEnabled: plan?.trialEnabled ?? false, trialDays: String(plan?.trialDays ?? 7), trialAll: !plan?.trialCountries, trialCountries: plan?.trialCountries ?? [],
     limits: Object.fromEntries(catalog.limits.map((l) => [l.key, plan?.limits[l.key] === undefined ? '' : String(plan.limits[l.key])])),
     features: Object.fromEntries(catalog.features.map((x) => [x.key, !!plan?.features[x.key]])),
     rows: (plan?.priceRows ?? []).map((r) => newRow({ countryCode: r.countryCode, month: fromMinor(r.monthMinor ?? undefined, r.exponent), year: fromMinor(r.yearMinor ?? undefined, r.exponent), taxInclusive: r.taxInclusive })),
@@ -186,13 +189,16 @@ function PlanForm({ plan, catalog, countries, onDone }) {
     return { m, y, badM, badY, empty: m === null && y === null && !badM && !badY };
   });
   const rowsOk = f.rows.every((r, i) => r.countryCode && !parsed[i].badM && !parsed[i].badY && !parsed[i].empty);
-  const canSave = f.name.trim() && f.intervals.length && (editing || f.code) && rowsOk;
+  const trialDaysOk = !f.trialEnabled || (Number.isInteger(Number(f.trialDays)) && Number(f.trialDays) >= 1 && Number(f.trialDays) <= 365);
+  const trialCountriesOk = !f.trialEnabled || f.trialAll || f.trialCountries.length > 0;
+  const canSave = f.name.trim() && f.intervals.length && (editing || f.code) && rowsOk && trialDaysOk && trialCountriesOk;
 
   const submit = (e) => {
     e.preventDefault();
     if (!canSave) return;
     const body = {
       name: f.name, description: f.description, audience: f.audience, billingIntervals: f.intervals, isPublished: f.isPublished, isRecommended: f.isRecommended, sortOrder: Number(f.sortOrder) || 0,
+      trialEnabled: f.trialEnabled, trialDays: Number(f.trialDays) || 7, trialCountries: f.trialAll ? null : f.trialCountries,
       limits: Object.fromEntries(Object.entries(f.limits).map(([k, v]) => [k, v === '' ? null : Number(v)])), features: f.features,
       prices: f.rows.map((r, i) => ({ countryCode: r.countryCode, monthMinor: parsed[i].m, yearMinor: parsed[i].y, taxInclusive: r.taxInclusive })),
     };
@@ -245,6 +251,32 @@ function PlanForm({ plan, catalog, countries, onDone }) {
         <small className="muted">Razorpay must have each currency enabled (international payments need approval). A country with no price here cannot buy this plan. The first plan you price in a country adds that country automatically.</small>
       </Card>
 
+      <Card icon="trial" title="Free trial" actions={<Badge tone={f.trialEnabled ? 'success' : 'neutral'}>{f.trialEnabled ? 'Trial enabled' : 'Trial off'}</Badge>}>
+        <div className="stack">
+          <label className="checkbox"><input type="checkbox" checked={f.trialEnabled} onChange={(e) => set({ trialEnabled: e.target.checked })} /> Offer a free trial on this plan (no payment details needed)</label>
+          {f.trialEnabled && (
+            <>
+              <div className="form-grid">
+                <Field label="Trial duration (days)" type="number" min="1" max="365" value={f.trialDays} onChange={(e) => set({ trialDays: e.target.value })} error={trialDaysOk ? '' : 'Use a whole number from 1 to 365'} />
+              </div>
+              <fieldset className="fieldset"><legend>Where the trial is offered</legend>
+                <label className="checkbox"><input type="checkbox" checked={f.trialAll} onChange={(e) => set({ trialAll: e.target.checked })} /> Every country this plan has a price in</label>
+                {!f.trialAll && (
+                  f.rows.filter((r) => r.countryCode).length === 0
+                    ? <small className="muted">Add a country price above first.</small>
+                    : f.rows.filter((r) => r.countryCode).map((r) => {
+                      const c = countries.find((x) => x.code === r.countryCode);
+                      return <label key={r.key} className="checkbox"><input type="checkbox" checked={f.trialCountries.includes(r.countryCode)} onChange={(e) => set({ trialCountries: e.target.checked ? [...f.trialCountries, r.countryCode] : f.trialCountries.filter((x) => x !== r.countryCode) })} /> {c?.name ?? r.countryCode}</label>;
+                    })
+                )}
+                {!trialCountriesOk && <small className="error-text" role="alert">Choose at least one country, or offer the trial everywhere.</small>}
+              </fieldset>
+            </>
+          )}
+          <small className="muted">Trial customers get this plan's limits and features exactly as they are when they sign up. Changing the duration or the plan later never changes a trial that has already started. When the trial is off, customers follow the normal paid sign-up.</small>
+        </div>
+      </Card>
+
       <Card icon="dashboard" title="Limits">
         <p className="muted">Leave a box empty for unlimited, or enter 0 for none.</p>
         <div className="form-grid">{catalog.limits.map((l) => <Field key={l.key} label={l.label} type="number" min="0" value={f.limits[l.key]} onChange={(e) => set({ limits: { ...f.limits, [l.key]: e.target.value } })} />)}</div>
@@ -282,15 +314,15 @@ export function BillingSubscriptions() {
       <Card pad={false}>
         <div className="filters">
           {searchField(search, setSearch, 'Customer name or email')}
-          <Field label="Status" as="select" value={list.values.status} onChange={(e) => list.set({ status: e.target.value })}><option value="">Any</option>{['active', 'cancelled', 'past_due', 'expired', 'pending', 'payment_failed'].map((s) => <option key={s} value={s}>{statusText(s)}</option>)}</Field>
+          <Field label="Status" as="select" value={list.values.status} onChange={(e) => list.set({ status: e.target.value })}><option value="">Any</option>{['active', 'trialing', 'grace_period', 'cancelled', 'past_due', 'expired', 'suspended', 'pending', 'payment_failed'].map((s) => <option key={s} value={s}>{statusText(s)}</option>)}</Field>
           <Field label="Plan" as="select" value={list.values.planId} onChange={(e) => list.set({ planId: e.target.value })}><option value="">All plans</option>{(plans.data?.items ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Field>
-          <Field label="Type" as="select" value={list.values.model} onChange={(e) => list.set({ model: e.target.value })}><option value="">Any</option><option value="fixed_term">Fixed-term (paid)</option><option value="recurring">Recurring</option><option value="complimentary">Complimentary</option></Field>
+          <Field label="Type" as="select" value={list.values.model} onChange={(e) => list.set({ model: e.target.value })}><option value="">Any</option><option value="fixed_term">Fixed-term (paid)</option><option value="recurring">Recurring</option><option value="complimentary">Complimentary</option><option value="trial">Free trial</option></Field>
         </div>
         <DataTable caption="Subscriptions" {...listProps(state, list)} filtered={!!(list.values.q || list.values.status || list.values.planId || list.values.model)}
           columns={[
             { key: 'c', header: 'Customer', sortKey: 'customer', render: (s) => <><strong>{s.fullName}</strong><br /><small className="muted">{s.email}</small></> },
             { key: 'p', header: 'Plan', sortKey: 'plan', render: (s) => s.plan },
-            { key: 'm', header: 'Type', render: (s) => ({ fixed_term: 'Fixed-term', recurring: 'Recurring', complimentary: 'Complimentary' }[s.billingModel]) },
+            { key: 'm', header: 'Type', render: (s) => ({ fixed_term: 'Fixed-term', recurring: 'Recurring', complimentary: 'Complimentary', trial: 'Free trial' }[s.billingModel]) },
             { key: 'b', header: 'Billing', render: (s) => (s.interval ? `${intervalAdj(s.interval)} · ${formatMinor(s.totalMinor, s.currency, s.exponent)} ${s.currency}` : '—') },
             { key: 's', header: 'Status', sortKey: 'status', render: (s) => <Badge tone={SUB_TONE[s.status]} icon={toneIcon(SUB_TONE[s.status])}>{statusText(s.status)}</Badge> },
             { key: 'e', header: 'Ends', sortKey: 'end', render: (s) => (s.periodEnd ? formatDate(s.periodEnd) : 'No end') },
@@ -307,20 +339,21 @@ export function SubscriptionDetail() {
   return (
     <>
       <PageHeader icon="plans" title="Subscription" actions={<Link className="btn btn-secondary" to="/platform/billing/subscriptions"><Icon name="back" />Back to subscriptions</Link>} />
-      <Async state={state}>{({ subscription: s, user, events, transactions }) => (
+      <Async state={state}>{({ subscription: s, user, events, transactions, trial }) => (
         <>
           <div className="grid grid-2">
             <Card icon="user" title="Customer"><dl className="kv"><dt>Name</dt><dd>{user.fullName}</dd><dt>Email</dt><dd>{user.email}</dd><dt>Phone</dt><dd>{user.phone ?? '—'}</dd><dt>User ID</dt><dd><code>{user.id}</code></dd><dt>Account</dt><dd>{user.status}</dd></dl></Card>
             <Card icon="plans" title={s.plan.name}>
               <dl className="kv">
                 <dt>Subscription ID</dt><dd><code>{s.id}</code></dd><dt>Status</dt><dd><Badge tone={SUB_TONE[s.status]}>{statusText(s.status)}</Badge></dd>
-                <dt>Type</dt><dd>{s.billingModel === 'fixed_term' ? 'Fixed-term (not auto-renewing)' : s.billingModel === 'complimentary' ? 'Complimentary' : 'Recurring'}</dd>
+                <dt>Type</dt><dd>{s.billingModel === 'fixed_term' ? 'Fixed-term (not auto-renewing)' : s.billingModel === 'complimentary' ? 'Complimentary' : s.billingModel === 'trial' ? 'Free trial (no payment taken)' : 'Recurring'}</dd>
                 <dt>Billing</dt><dd>{s.billingInterval ? `${intervalAdj(s.billingInterval)} · ${formatMinor(s.totalMinor, s.currency, s.exponent)} ${s.currency} · ${s.country}` : '—'}</dd>
                 <dt>Term</dt><dd>{s.currentPeriodEnd ? `${formatDate(s.currentPeriodStart)} to ${formatDate(s.currentPeriodEnd)}` : 'No end date'}</dd>
                 <dt>Cancelled</dt><dd>{s.cancelAtPeriodEnd ? `Yes, access ends ${formatDate(s.currentPeriodEnd)}` : 'No'}</dd>
               </dl>
             </Card>
           </div>
+          <TrialAdminCard id={s.id} trial={trial} onChanged={state.reload} />
           <Card icon="history" title="History" pad={false}>
             <DataTable caption="Subscription history" showId={false} rows={events} rowKey="id" columns={[
               { key: 'w', header: 'When', render: (e) => formatDateTime(e.createdAt) }, { key: 't', header: 'Event', render: (e) => statusText(e.type) },
@@ -511,12 +544,18 @@ export function BillingSettings() {
 
 function SettingsForm({ initial, onSaved }) {
   const [run, busy] = useSave(onSaved);
-  const [f, setF] = useState({ graceDays: String(initial.graceDays), reminders: initial.expiryReminderDays.join(', '), hours: String(initial.pendingRegistrationHours), behavior: initial.unsupportedCountryBehavior });
+  const [f, setF] = useState({ graceDays: String(initial.graceDays), reminders: initial.expiryReminderDays.join(', '), hours: String(initial.pendingRegistrationHours), behavior: initial.unsupportedCountryBehavior,
+    trialGrace: String(initial.trialGraceDays), trialAfter: initial.trialAfterGrace, trialBefore: initial.trialReminderDays.join(', '), trialPost: initial.trialPostExpiryDays.join(', ') });
+  const list = (text) => text.split(',').map((x) => x.trim()).filter(Boolean).map(Number);
+  const listOk = (arr, max) => arr.every((n) => Number.isInteger(n) && n >= 1 && n <= 60) && arr.length <= max;
   const days = f.reminders.split(',').map((x) => x.trim()).filter(Boolean).map(Number);
-  const valid = days.every((n) => Number.isInteger(n) && n >= 1 && n <= 60) && days.length <= 5 && Number.isInteger(Number(f.graceDays)) && Number(f.hours) >= 1;
+  const trialBefore = list(f.trialBefore);
+  const trialPost = list(f.trialPost);
+  const trialGraceOk = Number.isInteger(Number(f.trialGrace)) && Number(f.trialGrace) >= 0 && Number(f.trialGrace) <= 30;
+  const valid = days.every((n) => Number.isInteger(n) && n >= 1 && n <= 60) && days.length <= 5 && Number.isInteger(Number(f.graceDays)) && Number(f.hours) >= 1 && listOk(trialBefore, 5) && listOk(trialPost, 3) && trialGraceOk;
   return (
     <Card icon="config" title="Policy">
-      <form className="stack" onSubmit={(e) => { e.preventDefault(); if (valid) run(() => api.saveSettings({ graceDays: Number(f.graceDays), expiryReminderDays: days, pendingRegistrationHours: Number(f.hours), unsupportedCountryBehavior: f.behavior }), 'Settings saved'); }}>
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); if (valid) run(() => api.saveSettings({ graceDays: Number(f.graceDays), expiryReminderDays: days, pendingRegistrationHours: Number(f.hours), unsupportedCountryBehavior: f.behavior, trialGraceDays: Number(f.trialGrace), trialAfterGrace: f.trialAfter, trialReminderDays: trialBefore, trialPostExpiryDays: trialPost }), 'Settings saved'); }}>
         <Field label="Grace period after a paid term ends (days)" type="number" min="0" max="30" hint="Full access continues this long. After it, the workspace becomes read-only: nothing is deleted. A cancelled subscription has no grace period." value={f.graceDays} onChange={(e) => setF({ ...f, graceDays: e.target.value })} />
         <Field label="Expiry reminder emails (days before the term ends)" hint="Comma separated, up to 5, for example 7, 1. Each is sent once." value={f.reminders} onChange={(e) => setF({ ...f, reminders: e.target.value })} error={f.reminders && !days.every((n) => Number.isInteger(n) && n >= 1 && n <= 60) ? 'Use whole numbers from 1 to 60' : ''} />
         <Field label="Keep an unpaid registration for (hours)" type="number" min="1" max="168" hint="After this the registration expires and its stored password is erased. A repeat sign-up with the same email refreshes it." value={f.hours} onChange={(e) => setF({ ...f, hours: e.target.value })} />
@@ -524,6 +563,17 @@ function SettingsForm({ initial, onSaved }) {
           <option value="fallback">Show the default market's prices, clearly labelled</option>
           <option value="unavailable">Say that plans are not available there</option>
         </Field>
+        <fieldset className="fieldset"><legend>Free trials</legend>
+          <div className="stack">
+            <Field label="Grace period after a trial ends (days)" type="number" min="0" max="30" hint="Full access continues this long after the trial ends. 0 means access stops at the end of the trial." value={f.trialGrace} onChange={(e) => setF({ ...f, trialGrace: e.target.value })} error={trialGraceOk ? '' : 'Use a whole number from 0 to 30'} />
+            <Field label="Status when the trial and its grace period are over" as="select" value={f.trialAfter} onChange={(e) => setF({ ...f, trialAfter: e.target.value })}>
+              <option value="expired">Expired</option><option value="suspended">Suspended</option>
+            </Field>
+            <Field label="Trial reminders before the trial ends (days)" hint="Comma separated, up to 5, for example 7, 3, 1. A reminder is skipped when the trial is shorter than it. A reminder on the end date is always planned." value={f.trialBefore} onChange={(e) => setF({ ...f, trialBefore: e.target.value })} error={listOk(trialBefore, 5) ? '' : 'Use whole numbers from 1 to 60'} />
+            <Field label="Reminders after an unpaid trial ended (days)" hint="Comma separated, up to 3, for example 3. Leave empty for none." value={f.trialPost} onChange={(e) => setF({ ...f, trialPost: e.target.value })} error={listOk(trialPost, 3) ? '' : 'Use whole numbers from 1 to 60'} />
+            <small className="muted">Applies to reminders planned from now on. Nothing is charged automatically when a trial ends. Whatever the status, the customer's data is kept and they can still sign in and upgrade.</small>
+          </div>
+        </fieldset>
         <div><Button type="submit" icon="save" loading={busy} disabled={!valid}>Save settings</Button></div>
       </form>
     </Card>
