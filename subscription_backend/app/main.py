@@ -1,4 +1,4 @@
-"""FastAPI application."""
+"""FastAPI application with Jinja2 templates (pure Python, no Node.js)."""
 from __future__ import annotations
 
 import os
@@ -6,7 +6,8 @@ from pathlib import Path
 
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.api.router import api_router
@@ -30,57 +31,48 @@ def create_app() -> FastAPI:
         title="Subscription Manager API",
         version="1.0.0",
         description="Python/FastAPI backend of Subscription Manager.",
-        docs_url="/docs",  # Served directly at /docs
-        redoc_url=None, 
+        docs_url="/docs",
+        redoc_url=None,
         openapi_url="/openapi.json",
         default_response_class=JSONResp,
     )
     app.add_middleware(SecurityHeaders)
-    
+
     # Allow your frontend to connect
     app.add_middleware(
-        CORSMiddleware, 
-        allow_origins=["https://spidercrm.in", "http://localhost:5173"], 
+        CORSMiddleware,
+        allow_origins=["https://spidercrm.in", "http://localhost:5173"],
         allow_credentials=True,
-        allow_methods=["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE"], 
-        allow_headers=["*"]
+        allow_methods=["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE"],
+        allow_headers=["*"],
     )
-    
+
     install_error_handlers(app)
 
-    # Direct route instead of APIRouter to avoid prefix confusion
-    @app.post("/api/v1/payments/webhook", tags=["payments"])
-    async def webhook(request: Request):
-        from starlette.concurrency import run_in_threadpool
-        from app.services.payments_service import handle_webhook
-        body = await request.body()
-        if len(body) > 1024 * 1024:
-            raise AppError(413, "PAYLOAD_TOO_LARGE", "Request too large")
-        r = await run_in_threadpool(handle_webhook, body, request.headers.get("x-razorpay-signature"), request.headers.get("x-razorpay-event-id"))
-        return JSONResp({"received": True, "duplicate": r["duplicate"]})
+    templates_dir = Path(__file__).resolve().parent.parent / "app" / "templates"
+    templates = Jinja2Templates(directory=str(templates_dir))
 
-    @app.get("/health", tags=["health"])
-    def health():
-        try:
-            pool.query("SELECT 1")
-            return JSONResp({"status": "ok"})
-        except Exception:
-            return JSONResp({"status": "degraded"}, 503)
+    # Setup static files for assets (css, js, images) if deployed
+    static_dir = Path(env.STATIC_DIR).resolve() if hasattr(env, "STATIC_DIR") else None
+    if static_dir and static_dir.is_dir():
+        app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+
+    # Route for Jinja2 templates
+    @app.get("/", response_class=HTMLResponse)
+    @app.get("/{path:path}", response_class=HTMLResponse)
+    def spa(request: Request, path: str = ""):
+        # API routes are handled by the API router, not here
+        if path.startswith("api/") or path in ("docs", "openapi.json"):
+            raise AppError(404, "NOT_FOUND", "Route not found")
+        # If path has a dot, likely a file request (css, js, etc.)
+        if "." in path.split("/")[-1]:
+            if static_dir and (static_dir / path).exists():
+                return HTMLResponse(content="", status_code=404)
+            raise AppError(404, "NOT_FOUND", "File not found")
+        return templates.TemplateResponse("base.html", {"request": request, "base_path": env.BASE_PATH})
 
     # Include the rest of your API routes
     app.include_router(api_router)
-
-    # Serve static frontend files if deployed alongside
-    static = Path(env.STATIC_DIR).resolve()
-    if (static / "index.html").exists():
-        @app.get("/{path:path}", include_in_schema=False)
-        def spa(path: str):
-            if path.startswith("api/") or path in ("docs", "openapi.json"):
-                raise AppError(404, "NOT_FOUND", "Route not found")
-            f = (static / path).resolve()
-            if path and static in f.parents and f.is_file():
-                return FileResponse(f)
-            return FileResponse(static / "index.html")
 
     return app
 

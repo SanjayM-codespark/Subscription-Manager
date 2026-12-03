@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Subscription Manager{% endblock %}</title>
+    <link rel="stylesheet" href="{{ base_path }}/static/css/main.css?v={{ version }}">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="navbar-logo">Subscription Manager</div>
+        <ul class="navbar-links">
+            <li><a href="{{ base_path }}/dashboard">Dashboard</a></li>
+            <li><a href="{{ base_path }}/clients">Clients</a></li>
+            <li><a href="{{ base_path }}/subscriptions">Subscriptions</a></li>
+            <li><a href="{{ base_path }}/invoices">Invoices</a></li>
+            <li><a href="{{ base_path }}/reports">Reports</a></li>
+            <li><a href="{{ base_path }}/settings">Settings</a></li>
+        </ul>
+    </nav>
+
+    <main class="container">
+        {% block content %}{% endblock %}
+    </main>
+
+    <script src="{{ base_path }}/static/js/main.js?v={{ version }}"></script>
+</body>
+</html>
