@@ -9,6 +9,7 @@ import { Async, Button, Field, Spinner } from '../../components/common/ui.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
 import { Icon } from '../../components/common/Icon.jsx';
 import { useAuth } from './AuthContext.jsx';
+import { browserTimeZone } from '../../utils/timezones.js';
 
 const password = z.string().min(10, 'Use at least 10 characters').max(128, 'Use at most 128 characters');
 export const phoneSchema = z.string().trim().regex(/^\+?[0-9][0-9 ()-]{5,18}[0-9]$/, 'Enter a valid phone number, for example +91 98765 43210');
@@ -149,7 +150,7 @@ export function InviteRegisterPage() {
   const submit = async ({ fullName, email, phone, password: pw }) => {
     setServerError('');
     try {
-      await auth.register({ fullName, email, phone, password: pw, inviteToken: invite || undefined, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' });
+      await auth.register({ fullName, email, phone, password: pw, inviteToken: invite || undefined, timezone: browserTimeZone() });
     } catch (e) { setServerError(applyServerError(e, setError)); return; }
     // an invitation link already proved the mailbox, so those accounts continue straight to the invitation;
     // everyone else must click the link we just emailed before they can sign in

@@ -5,12 +5,13 @@ from urllib.parse import urlparse
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
-from app.utils.dates import is_valid_timezone
+from app.utils.dates import canonical_timezone, is_valid_timezone
 from app.utils.validation import Currency, Email, Uuid, trimmed
 from app.utils.validation import _email  # noqa: F401  (shared email rule)
 
 
 def _tz(v: str) -> str:
+    v = canonical_timezone(v)
     if not is_valid_timezone(v):
         raise ValueError("Unknown timezone")
     return v

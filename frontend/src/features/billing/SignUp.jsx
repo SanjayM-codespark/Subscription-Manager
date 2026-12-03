@@ -13,6 +13,7 @@ import { TaxNote, clearChoice } from '../../pages/pricing.jsx';
 import { formatMinor, intervalAdj } from '../../utils/format.js';
 import { InviteRegisterPage, phoneSchema } from '../auth/pages.jsx';
 import { openCheckout } from './razorpay.js';
+import { browserTimeZone } from '../../utils/timezones.js';
 
 const REG_KEY = 'rm.registration';
 const store = {
@@ -132,7 +133,7 @@ function PaidSignUp({ planCode }) {
       const r = await billing.registerPending({
         planCode, interval, countryCode: market.countryCode, expectedTotalMinor: price.totalMinor, expectedCurrency: price.currency,
         fullName: v.fullName, email: v.email, phone: v.phone, password: v.password, confirmPassword: v.confirm, acceptTerms: v.accept,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+        timezone: browserTimeZone(),
       });
       const withEmail = { ...r, email: v.email.trim().toLowerCase() };
       adopt(withEmail);
@@ -240,7 +241,7 @@ function TrialSignUp({ planCode }) {
       const r = await billing.registerTrial({
         planCode, interval, countryCode: market.countryCode, expectedTotalMinor: price.totalMinor, expectedCurrency: price.currency,
         fullName: v.fullName, email: v.email, phone: v.phone, password: v.password, confirmPassword: v.confirm, acceptTerms: v.accept,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+        timezone: browserTimeZone(),
       });
       setDone(r);
     } catch (e) {

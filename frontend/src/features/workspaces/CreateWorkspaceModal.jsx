@@ -9,14 +9,13 @@ import { Button, Field, Modal } from '../../components/common/ui.jsx';
 import { CurrencyField } from '../../components/common/CurrencyField.jsx';
 import { useToast } from '../../components/common/Toast.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
+import { browserTimeZone, timeZones } from '../../utils/timezones.js';
 
 const schema = z.object({
   name: z.string().trim().min(1, 'Enter a company name').max(200),
   timezone: z.string().min(1, 'Choose a timezone'),
   currency: z.string().trim().length(3, 'Use a 3-letter code, e.g. USD').transform((s) => s.toUpperCase()),
 });
-
-const timezones = () => { try { return Intl.supportedValuesOf('timeZone'); } catch { return ['UTC']; } };
 
 export function CreateWorkspaceModal({ onClose }) {
   const { loadWorkspaces, selectWorkspace } = useAuth();
@@ -25,7 +24,7 @@ export function CreateWorkspaceModal({ onClose }) {
   const [serverError, setServerError] = useState('');
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(schema),
-    defaultValues: { name: '', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', currency: 'USD' },
+    defaultValues: { name: '', timezone: browserTimeZone(), currency: 'USD' },
   });
 
   const submit = async (values) => {
@@ -53,7 +52,7 @@ export function CreateWorkspaceModal({ onClose }) {
         {serverError && <div className="form-error" role="alert">{serverError}</div>}
         <Field label="Company name" required error={errors.name?.message} {...register('name')} />
         <Field label="Timezone" as="select" error={errors.timezone?.message} hint="Expiry conditions and reminders use this timezone." {...register('timezone')}>
-          {timezones().map((t) => <option key={t} value={t}>{t}</option>)}
+          {timeZones().map((t) => <option key={t} value={t}>{t}</option>)}
         </Field>
         <CurrencyField label="Default currency" error={errors.currency?.message} {...register('currency')} />
       </form>

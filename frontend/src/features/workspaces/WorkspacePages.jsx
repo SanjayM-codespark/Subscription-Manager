@@ -14,8 +14,7 @@ import { Icon } from '../../components/common/Icon.jsx';
 import { CurrencyField } from '../../components/common/CurrencyField.jsx';
 import { useToast } from '../../components/common/Toast.jsx';
 import { ROLES, formatDateTime, roleLabel } from '../../utils/format.js';
-
-const timezones = () => { try { return Intl.supportedValuesOf('timeZone'); } catch { return ['UTC']; } };
+import { canonicalTimeZone, timeZones } from '../../utils/timezones.js';
 
 export function WorkspaceSettingsPage() {
   const { workspace, loadWorkspaces, can, selectWorkspace, workspaces } = useAuth();
@@ -27,7 +26,7 @@ export function WorkspaceSettingsPage() {
   const [newOwner, setNewOwner] = useState('');
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(z.object({ name: z.string().trim().min(1, 'Enter a name').max(200), timezone: z.string().min(1), currency: z.string().trim().length(3, 'Use a 3-letter code') })),
-    defaultValues: { name: workspace.name, timezone: workspace.timezone, currency: workspace.defaultCurrency },
+    defaultValues: { name: workspace.name, timezone: canonicalTimeZone(workspace.timezone), currency: workspace.defaultCurrency },
   });
   const submit = async (v) => {
     setServerError('');
@@ -52,7 +51,7 @@ export function WorkspaceSettingsPage() {
         <form className="stack" style={{ maxWidth: 520 }} onSubmit={handleSubmit(submit)} noValidate>
           {serverError && <div className="form-error" role="alert">{serverError}</div>}
           <Field label="Name" error={errors.name?.message} {...register('name')} />
-          <Field label="Timezone" as="select" hint="Expiry conditions and reminder times use this timezone." {...register('timezone')}>{timezones().map((t) => <option key={t}>{t}</option>)}</Field>
+          <Field label="Timezone" as="select" hint="Expiry conditions and reminder times use this timezone." {...register('timezone')}>{timeZones(workspace.timezone).map((t) => <option key={t}>{t}</option>)}</Field>
           <CurrencyField label="Default currency" error={errors.currency?.message} {...register('currency')} />
           <Button type="submit" icon="save" loading={isSubmitting}>Save changes</Button>
         </form>
