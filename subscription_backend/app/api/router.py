@@ -1,0 +1,29 @@
+"""All /api/v1 routes (port of backend/src/routes.js). Order matters where paths overlap."""
+from fastapi import APIRouter, Depends
+
+from app.api.routes import (auth, billing, categories, clients, notifications, onboarding, payments, platform_admin, public,
+                            renewals, reports, workspaces)
+from app.middleware.rate_limit import api_limiter
+
+api_router = APIRouter(prefix="/api/v1", dependencies=[Depends(api_limiter)])
+
+api_router.include_router(auth.router)
+api_router.include_router(public.router)
+api_router.include_router(billing.pricing_router)
+api_router.include_router(billing.checkout_router)
+api_router.include_router(billing.subscription_router)
+api_router.include_router(categories.router)
+api_router.include_router(renewals.router)
+api_router.include_router(payments.router)
+api_router.include_router(clients.router)
+for _r in notifications.extra_routers:      # devices, reminder rules / preferences (workspace-scoped)
+    if _r.prefix.startswith("/workspaces"):
+        api_router.include_router(_r)
+api_router.include_router(reports.router)
+api_router.include_router(workspaces.router)
+api_router.include_router(onboarding.router)
+api_router.include_router(notifications.notification_router)
+for _r in notifications.extra_routers:
+    if not _r.prefix.startswith("/workspaces"):
+        api_router.include_router(_r)
+api_router.include_router(platform_admin.router)
