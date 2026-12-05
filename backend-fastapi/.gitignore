@@ -4,3 +4,4 @@ __pycache__/
 tests/_uploads/
 subscription_backend
 *.pyc
+.uploads/

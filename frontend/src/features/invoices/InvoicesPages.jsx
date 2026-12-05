@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { invoices as api } from '../../api/index.js';
+import { clientPayments, invoices as api, subscriptionReminders } from '../../api/index.js';
 import { apiError } from '../../api/client.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
@@ -152,7 +152,7 @@ function InvoiceForm({ settings, initial }) {
   });
   const taxMode = initial?.taxMode ?? settings.taxMode;
   const [lines, setLines] = useState(() => (initial?.items ?? []).map((i) => ({
-    key: i.id, termId: i.termId, description: i.description, category: i.category ?? '', reference: i.reference ?? '', periodStart: i.periodStart ?? '',
+    key: i.id, termId: i.termId, billingScheduleId: i.billingScheduleId, description: i.description, category: i.category ?? '', reference: i.reference ?? '', periodStart: i.periodStart ?? '',
     periodEnd: i.periodEnd ?? '', renewalDate: i.renewalDate ?? '', quantity: String(Number(i.quantity)), unitPrice: i.unitPrice, discount: i.discount, taxRate: String(Number(i.taxRate)),
     termLabel: i.serviceCode ? `${i.serviceCode} · Term ${i.termNo}` : null,
   })));
@@ -191,7 +191,7 @@ function InvoiceForm({ settings, initial }) {
   };
 
   const payloadLines = () => lines.map((l) => ({
-    termId: l.termId || undefined, description: l.description.trim(), category: l.category || null, reference: l.reference || null, periodStart: l.periodStart || null,
+    termId: l.termId || undefined, billingScheduleId: l.billingScheduleId || undefined, description: l.description.trim(), category: l.category || null, reference: l.reference || null, periodStart: l.periodStart || null,
     periodEnd: l.periodEnd || null, renewalDate: l.renewalDate || null, quantity: l.quantity, unitPrice: l.unitPrice, discount: l.discount || '0', taxRate: taxMode === 'none' ? '0' : (l.taxRate || '0'),
   }));
 
@@ -343,6 +343,19 @@ function InvoiceDetail({ inv, reload }) {
     setBusy(true);
     try { const r = await api.issue(workspace.id, inv.id); toast.success(`Invoice ${r.invoiceNumber} issued`); reload(); } catch (e) { toast.error(apiError(e).message); } finally { setBusy(false); }
   };
+  const receipt = async (p) => { try { downloadBlob(await clientPayments.receiptBlob(workspace.id, p.clientPaymentId), `${p.receiptNumber}.pdf`); } catch (e) { toast.error(apiError(e).message); } };
+  const useCredit = async () => {
+    setBusy(true);
+    try { await clientPayments.applyCredit(workspace.id, inv.id); toast.success('Client credit applied'); reload(); } catch (e) { toast.error(apiError(e).message); } finally { setBusy(false); }
+  };
+  const remind = async () => {
+    setBusy(true);
+    try {
+      const r = await subscriptionReminders.sendNow(workspace.id, { template: inv.displayStatus === 'overdue' ? 'overdue' : 'payment_due', invoiceId: inv.id });
+      toast.success(`Reminder queued for ${r.recipients.join(', ')}`);
+      reload();
+    } catch (e) { toast.error(apiError(e).message); } finally { setBusy(false); }
+  };
   const proof = async (p) => { try { downloadBlob(await api.proofBlob(workspace.id, inv.id, p.id), `payment-${p.number}`); } catch (e) { toast.error(apiError(e).message); } };
   const cust = inv.customer ?? {};
   return (
@@ -355,6 +368,8 @@ function InvoiceDetail({ inv, reload }) {
           {inv.status === 'draft' && write && <Link className="btn btn-secondary" to={`${IBASE}/${inv.id}/edit`}><Icon name="edit" />Edit draft</Link>}
           {inv.status === 'draft' && write && <Button icon="send" loading={busy} onClick={issue}>Issue invoice</Button>}
           {final && write && <Button variant="secondary" icon="email" onClick={() => setModal('send')}>{inv.emails.length ? 'Resend email' : 'Send invoice email'}</Button>}
+          {open && write && Number(inv.clientCredit) > 0 && <Button variant="secondary" icon="payments" loading={busy} onClick={useCredit}>Use credit ({formatMoney(inv.clientCredit, cur)})</Button>}
+          {open && write && !inv.renewalReference && <Button variant="secondary" icon="reminders" loading={busy} onClick={remind}>Send reminder</Button>}
           {open && write && <Button icon="payments" onClick={() => setModal('pay')}>Record payment</Button>}
           {cancellable && <Button variant="danger" icon="cancel" onClick={() => setModal('cancel')}>{inv.status === 'draft' ? 'Discard draft' : 'Cancel invoice'}</Button>}
         </>
@@ -421,6 +436,7 @@ function InvoiceDetail({ inv, reload }) {
           { key: 'r', header: 'Reference', render: (p) => p.transactionRef ?? '—' },
           { key: 'n', header: 'Notes', render: (p) => p.notes ?? '—' },
           { key: 'by', header: 'Recorded by', render: (p) => <>{p.recordedByName ?? '—'}<div className="muted">{formatDateTime(p.createdAt)}</div></> },
+          { key: 'rc', header: 'Receipt', render: (p) => (p.clientPaymentId ? <Button size="sm" variant="secondary" icon="pdf" onClick={() => receipt(p)}>{p.receiptNumber}</Button> : '—') },
           { key: 'f', header: 'Proof', render: (p) => (p.hasAttachment ? <Button size="sm" variant="secondary" icon="attach" onClick={() => proof(p)}>Download</Button> : '—') },
         ]} />
       </Card>
@@ -463,7 +479,7 @@ const HISTORY_LABEL = {
 function PaymentModal({ inv, onClose, onDone }) {
   const { workspace } = useAuth();
   const toast = useToast();
-  const [v, setV] = useState({ paymentDate: todayISO(workspace.timezone), amount: inv.balanceDue, method: 'bank_transfer', transactionRef: '', notes: '' });
+  const [v, setV] = useState({ paymentDate: todayISO(workspace.timezone), amount: inv.balanceDue, method: 'bank_transfer', transactionRef: '', notes: '', sendReceipt: true });
   const [file, setFile] = useState(null);
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
@@ -480,7 +496,7 @@ function PaymentModal({ inv, onClose, onDone }) {
     if (Object.keys(err).length) return;
     setBusy(true); setServerError('');
     try {
-      const r = await api.pay(workspace.id, inv.id, { paymentDate: v.paymentDate, amount: v.amount, method: v.method, transactionRef: v.transactionRef || null, notes: v.notes || null });
+      const r = await api.pay(workspace.id, inv.id, { paymentDate: v.paymentDate, amount: v.amount, method: v.method, transactionRef: v.transactionRef || null, notes: v.notes || null, sendReceipt: v.sendReceipt });
       if (file) {
         try { await api.uploadProof(workspace.id, inv.id, r.payment.id, file); } catch (x) { toast.error(`Payment recorded, but the proof was not saved: ${apiError(x).message}`); }
       }
@@ -503,6 +519,7 @@ function PaymentModal({ inv, onClose, onDone }) {
           <Field className="span-2" label="Notes" as="textarea" value={v.notes} onChange={(e) => set({ notes: e.target.value })} />
           <Field className="span-2" label="Supporting attachment (optional)" type="file" accept="application/pdf,image/png,image/jpeg" error={errors.file} onChange={(e) => setFile(e.target.files?.[0] ?? null)} hint="Bank advice, receipt or screenshot: PDF, PNG or JPEG" />
         </div>
+        <label className="checkbox"><input type="checkbox" checked={v.sendReceipt} onChange={(e) => set({ sendReceipt: e.target.checked })} />Email the receipt to the client</label>
         <p className="muted" style={{ margin: 0 }}>Only record payments already made elsewhere. Never enter card numbers or bank passwords.</p>
       </form>
     </Modal>

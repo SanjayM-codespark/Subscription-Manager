@@ -24,6 +24,7 @@ from app.core.config import env
 from app.core.errors import AppError, bad_request, conflict, not_found
 from app.core.logging import logger
 from app.database.session import pool, query, sqlstate, with_tx
+from app.services import billing_schedule_service as schedule
 from app.services import invoice_calc as calc
 from app.services import invoice_pdf
 from app.services.audit import audit
@@ -211,7 +212,24 @@ def _write_lines(db, workspace_id, invoice_id, client_id, lines: list[dict], tax
         raise bad_request("An invoice can have at most 200 lines")
     seen = set()
     currency = None
+    row_ids = []
     for ln in lines:
+        rid = ln.get("billingScheduleId")
+        if rid:
+            if rid in row_ids:
+                raise bad_request("The same billing period is on this invoice twice")
+            row_ids.append(rid)
+            found = db.query(
+                """SELECT s.client_id, b.currency, b.status FROM billing_schedules b
+                     JOIN client_subscriptions s ON s.id = b.subscription_id WHERE b.id = $1 AND b.workspace_id = $2 FOR UPDATE OF b""",
+                [rid, workspace_id]).rows
+            if not found or found[0]["status"] == "void":
+                raise bad_request("Unknown billing period")
+            if found[0]["client_id"] != client_id:
+                raise bad_request("Every billing period on an invoice must belong to the invoice's client")
+            if currency and found[0]["currency"] != currency:
+                raise bad_request("All lines on one invoice must be in the same currency")
+            currency = found[0]["currency"]
         tid = ln.get("termId")
         if tid:
             if tid in seen:
@@ -227,16 +245,19 @@ def _write_lines(db, workspace_id, invoice_id, client_id, lines: list[dict], tax
                 raise bad_request("All renewals on one invoice must be in the same currency")
             currency = rows[0]["currency"]
     computed, tot = _computed(lines, tax_mode, supply_type)
+    released = [r["billing_schedule_id"] for r in db.query(
+        "SELECT billing_schedule_id FROM invoice_items WHERE invoice_id = $1 AND billing_schedule_id IS NOT NULL", [invoice_id]).rows]
     db.query("DELETE FROM invoice_items WHERE invoice_id = $1", [invoice_id])
     for pos, ln in enumerate(computed, start=1):
         try:
             db.query(
                 """INSERT INTO invoice_items(workspace_id, invoice_id, position, service_id, service_renewal_id, description, category, reference,
-               period_start, period_end, renewal_date, quantity, unit_price, discount, tax_rate, taxable_amount, tax_amount, total)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)""",
+               period_start, period_end, renewal_date, quantity, unit_price, discount, tax_rate, taxable_amount, tax_amount, total,
+               billing_schedule_id)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)""",
                 [workspace_id, invoice_id, pos, ln.get("serviceId"), ln.get("termId"), ln["description"], ln.get("category"), ln.get("reference"),
                  ln.get("periodStart"), ln.get("periodEnd"), ln.get("renewalDate"), str(calc.d(ln.get("quantity") or "1")), str(calc.r2(ln.get("unitPrice"))),
-                 str(ln["discount"]), str(ln["taxRate"]), str(ln["taxable"]), str(ln["tax"]), str(ln["total"])])
+                 str(ln["discount"]), str(ln["taxRate"]), str(ln["taxable"]), str(ln["tax"]), str(ln["total"]), ln.get("billingScheduleId")])
         except Exception as e:  # noqa: BLE001
             if sqlstate(e) == "23505":
                 raise conflict(f"\"{ln['description']}\" for this renewal period is already on another invoice")
@@ -246,6 +267,12 @@ def _write_lines(db, workspace_id, invoice_id, client_id, lines: list[dict], tax
           tax_total = $8, grand_total = $9, currency = COALESCE($10, currency) WHERE id = $1""",
         [invoice_id, str(tot["subtotal"]), str(tot["discount"]), str(tot["taxable"]), str(tot["cgst"]), str(tot["sgst"]), str(tot["igst"]),
          str(tot["tax"]), str(tot["grand"]), currency])
+    schedule.refresh_status(db, [*released, *row_ids])
+
+
+def _refresh_billing_rows(db, invoice_id) -> None:
+    schedule.refresh_status(db, [r["billing_schedule_id"] for r in db.query(
+        "SELECT billing_schedule_id FROM invoice_items WHERE invoice_id = $1 AND billing_schedule_id IS NOT NULL", [invoice_id]).rows])
 
 
 def _default_due(invoice_date: str, lines: list[dict], due_days: int) -> str:
@@ -491,7 +518,8 @@ def list_invoices(ws, f: dict):
 
 
 def item_dto(i: dict) -> dict:
-    return {"id": i["id"], "position": i["position"], "termId": i["service_renewal_id"], "serviceId": i["service_id"],
+    return {"id": i["id"], "position": i["position"], "termId": i["service_renewal_id"], "billingScheduleId": i["billing_schedule_id"],
+            "serviceId": i["service_id"],
             "serviceCode": service_code(i["service_no"]) if i.get("service_no") else None, "termNo": i.get("term_no"),
             "description": i["description"], "category": i["category"], "reference": i["reference"], "periodStart": i["period_start"],
             "periodEnd": i["period_end"], "renewalDate": i["renewal_date"], "quantity": i["quantity"], "unitPrice": i["unit_price"],
@@ -502,7 +530,8 @@ def item_dto(i: dict) -> dict:
 def payment_dto(p: dict) -> dict:
     return {"id": p["id"], "number": p["seq_no"], "invoiceId": p["invoice_id"], "paymentDate": p["payment_date"], "amount": p["amount"],
             "currency": p["currency"], "method": p["method"], "transactionRef": p["transaction_ref"], "notes": p["notes"],
-            "hasAttachment": bool(p["attachment_path"]), "recordedBy": p["recorded_by"], "recordedByName": p.get("recorded_name"),
+            "hasAttachment": bool(p["attachment_path"] or p.get("client_attachment")),
+            "clientPaymentId": p.get("client_payment_id"), "receiptNumber": p.get("receipt_number"), "recordedBy": p["recorded_by"], "recordedByName": p.get("recorded_name"),
             "createdAt": p["created_at"]}
 
 
@@ -519,11 +548,14 @@ def get_detail(ws, invoice_id) -> dict:
     out["paymentTerms"] = inv["payment_terms"]
     out["termsConditions"] = inv["terms_conditions"]
     out["amountInWords"] = calc.amount_in_words(inv["grand_total"], inv["currency"])
+    from app.services import client_payment_service as payment_service
+    out["clientCredit"] = str(payment_service.credit_of(pool, ws.id, inv["client_id"], inv["currency"]))
     items = _items(pool, invoice_id)
     out["items"] = [item_dto(i) for i in items]
     out["renewalReference"] = _renewal_reference(items)
     out["payments"] = [payment_dto(p) for p in query(
-        """SELECT p.*, u.full_name AS recorded_name FROM invoice_payments p LEFT JOIN users u ON u.id = p.recorded_by
+        """SELECT p.*, u.full_name AS recorded_name, cp.receipt_number, cp.attachment_path AS client_attachment
+             FROM invoice_payments p LEFT JOIN users u ON u.id = p.recorded_by LEFT JOIN client_payments cp ON cp.id = p.client_payment_id
           WHERE p.invoice_id = $1 AND p.workspace_id = $2 ORDER BY p.payment_date, p.seq_no""", [invoice_id, ws.id]).rows]
     out["emails"] = [{"id": e["id"], "kind": e["kind"], "recipient": e["recipient_email"], "subject": e["subject"], "status": e["status"],
                       "attachment": e["attachment_name"], "error": e["error"], "createdAt": e["created_at"]} for e in query(
@@ -598,7 +630,7 @@ def update_draft(ws, user, invoice_id, patch: dict) -> dict:
             if not lines:
                 raise bad_request("An invoice needs at least one line")
         else:
-            lines = [{"termId": i["service_renewal_id"], "description": i["description"], "category": i["category"], "reference": i["reference"],
+            lines = [{"termId": i["service_renewal_id"], "billingScheduleId": i["billing_schedule_id"], "description": i["description"], "category": i["category"], "reference": i["reference"],
                       "periodStart": i["period_start"], "periodEnd": i["period_end"], "renewalDate": i["renewal_date"], "quantity": i["quantity"],
                       "unitPrice": i["unit_price"], "discount": i["discount"], "taxRate": i["tax_rate"]} for i in _items(db, invoice_id)]
         _write_lines(db, ws.id, invoice_id, inv["client_id"], lines, inv["tax_mode"], inv["supply_type"])
@@ -633,6 +665,7 @@ def cancel(ws, user, invoice_id, reason: str, can_manage: bool) -> dict:
         db.query("UPDATE invoice_items SET is_void = true WHERE invoice_id = $1", [invoice_id])
         db.query("UPDATE invoices SET status = 'cancelled', cancelled_at = now(), cancelled_by = $2, cancel_reason = $3 WHERE id = $1",
                  [invoice_id, user.id, reason])
+        _refresh_billing_rows(db, invoice_id)
         # emails about it that have not gone out yet are withdrawn
         db.query("UPDATE client_notification_logs SET status = 'cancelled' WHERE invoice_id = $1 AND status = 'pending'", [invoice_id])
         audit(db, workspace_id=ws.id, actor_id=user.id, action="invoice.cancelled", entity_type="invoice", entity_id=invoice_id,
@@ -654,21 +687,13 @@ def record_payment(ws, user, invoice_id, p: dict) -> dict:
         if amount <= 0:
             raise bad_request("Enter the amount received", {"amount": "Must be more than zero"})
         if amount > balance:
-            raise bad_request(f"This is more than the balance due ({inv['currency']} {balance}).", {"amount": f"At most {balance}"})
+            raise bad_request(f"This is more than the balance due ({inv['currency']} {balance}). To keep the extra as client credit, "
+                              "use Receive payment on the Receipts & Credit page.", {"amount": f"At most {balance}"})
         if p.get("paymentDate") and str(p["paymentDate"]) < str(inv["invoice_date"]):
             raise bad_request("The payment date cannot be before the invoice date", {"paymentDate": "On or after the invoice date"})
-        pay = db.query(
-            """INSERT INTO invoice_payments(workspace_id, invoice_id, payment_date, amount, currency, method, transaction_ref, notes, recorded_by)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *""",
-            [ws.id, invoice_id, p["paymentDate"], str(amount), inv["currency"], p["method"], p.get("transactionRef"), p.get("notes"), user.id]).rows[0]
-        paid = calc.d(inv["amount_paid"]) + amount
-        status = "paid" if paid >= calc.d(inv["grand_total"]) else "partially_paid"
-        db.query("UPDATE invoices SET amount_paid = $2, status = $3 WHERE id = $1", [invoice_id, str(paid), status])
-        audit(db, workspace_id=ws.id, actor_id=user.id, action="invoice.payment_recorded", entity_type="invoice", entity_id=invoice_id,
-              metadata={"paymentId": pay["id"], "amount": str(amount), "method": p["method"], "status": status})
-        log_activity(db, workspace_id=ws.id, client_id=inv["client_id"], actor_id=user.id, action="invoice.payment_recorded",
-                     details={"invoiceId": invoice_id, "number": inv["invoice_number"], "amount": str(amount), "currency": inv["currency"], "status": status})
-        return pay
+        from app.services import client_payment_service as payment_service
+        client_payment, rows = payment_service.create_in_tx(db, ws.id, user.id, inv["client_id"], p, inv["currency"], [(inv, amount)])
+        return {**rows[0], "receipt_number": client_payment["receipt_number"]}
     pay = with_tx(run)
     return {"payment": payment_dto(pay), "invoice": get_detail(ws, invoice_id)}
 
@@ -692,8 +717,10 @@ def save_payment_attachment(ws, user, invoice_id, payment_id, data: Optional[byt
 
 
 def read_payment_attachment(ws, invoice_id, payment_id):
-    rows = query("SELECT attachment_path, attachment_type FROM invoice_payments WHERE id = $1 AND invoice_id = $2 AND workspace_id = $3",
-                 [payment_id, invoice_id, ws.id]).rows
+    rows = query(
+        """SELECT COALESCE(p.attachment_path, cp.attachment_path) AS attachment_path, COALESCE(p.attachment_type, cp.attachment_type) AS attachment_type
+             FROM invoice_payments p LEFT JOIN client_payments cp ON cp.id = p.client_payment_id
+            WHERE p.id = $1 AND p.invoice_id = $2 AND p.workspace_id = $3""", [payment_id, invoice_id, ws.id]).rows
     if not rows or not rows[0]["attachment_path"]:
         raise not_found("No attachment on file")
     root = env.upload_dir.resolve()
@@ -773,7 +800,8 @@ def queue_send(ws, user, invoice_id, recipients: Optional[list[str]] = None) -> 
         to = list(dict.fromkeys(e.strip().lower() for e in recipients)) if recipients else client_recipients(db, inv)
         if not to:
             raise conflict("This client has no email address to send to")
-        msg = compose_email(db, inv)
+        from app.services.subscription_reminder_service import invoice_message
+        msg = invoice_message(db, ws.id, invoice_id) or compose_email(db, inv)
         run_id = str(uuid.uuid4())
         now = datetime.now(timezone.utc)
         for addr in to:
@@ -850,6 +878,109 @@ def ensure_for_term(term_id, *, mode: Optional[str] = None, actor_id=None, works
         raise
 
 
+def _invoice_for_row(db, row_id) -> Optional[dict]:
+    rows = db.query(
+        """SELECT i.* FROM invoices i JOIN invoice_items x ON x.invoice_id = i.id
+        WHERE x.billing_schedule_id = $1 AND NOT x.is_void AND i.status <> 'cancelled' LIMIT 1""", [row_id]).rows
+    return rows[0] if rows else None
+
+
+def ensure_for_billing_row(row_id, *, mode: Optional[str] = None, actor_id=None, workspace_id=None) -> Optional[dict]:
+    """The invoice for one billing schedule row, created when there is none. `mode` as in ensure_for_term()."""
+    def run(db):
+        db.query("SELECT pg_advisory_xact_lock(hashtext($1))", [f"invoice-row:{row_id}"])
+        found = _invoice_for_row(db, row_id)
+        if found:
+            return found
+        rows = db.query(
+            """SELECT b.*, s.client_id, s.seq_no AS subscription_no, s.quantity, s.unit_price, s.discount_amount, s.tax_rate,
+                      v.name AS service_name, cat.name AS category_name, w.timezone
+                 FROM billing_schedules b JOIN client_subscriptions s ON s.id = b.subscription_id JOIN services v ON v.id = s.service_id
+                 LEFT JOIN service_categories cat ON cat.id = v.category_id JOIN workspaces w ON w.id = b.workspace_id
+                WHERE b.id = $1 AND ($2::uuid IS NULL OR b.workspace_id = $2)""", [row_id, workspace_id]).rows
+        if not rows:
+            raise not_found("Billing period not found")
+        b = rows[0]
+        if b["status"] != "scheduled":
+            raise conflict("This billing period cannot be invoiced")
+        settings = get_settings(db, b["workspace_id"])
+        m = mode or settings["auto_invoice"]
+        if m == "off":
+            return None
+        if calc.d(b["amount"]) <= 0:
+            if mode:
+                raise conflict("There is nothing to charge for this period")
+            return None
+        if settings["tax_mode"] == "none" and calc.d(b["tax_amount"]) > 0:
+            raise conflict("This subscription charges tax, but tax is switched off in Invoice settings")
+        line = {
+            "billingScheduleId": b["id"], "currency": b["currency"], "description": b["service_name"], "category": b["category_name"],
+            "reference": f"SUB-{int(b['subscription_no']):04d}", "periodStart": b["period_start"], "periodEnd": b["period_end"],
+            "quantity": b["quantity"], "unitPrice": b["unit_price"], "discount": b["discount_amount"], "taxRate": b["tax_rate"],
+        }
+        if _computed([line], settings["tax_mode"], "intra")[1]["grand"] != calc.d(b["amount"]):
+            raise conflict("The invoice amount does not match the billing schedule. Edit and save the subscription, then try again.")
+        # the schedule's due date is kept, so a period invoiced late shows as overdue
+        invoice_date = min(today_in(b["timezone"]), str(b["due_date"]))
+        inv_id = _create(db, b["workspace_id"], b["client_id"], [line], actor_id=actor_id, origin="manual" if actor_id else "auto",
+                         d={"invoiceDate": invoice_date, "dueDate": str(b["due_date"])})
+        if m == "issue":
+            return _issue(db, b["workspace_id"], inv_id, actor_id)
+        return _load(db, b["workspace_id"], inv_id)
+
+    try:
+        return with_tx(run)
+    except Exception as e:  # noqa: BLE001
+        if sqlstate(e) == "23505":
+            return _invoice_for_row(pool, row_id)
+        raise
+
+
+def from_billing_row(ws, user, row_id, issue_now: bool) -> dict:
+    existing = query("SELECT 1 FROM billing_schedules WHERE id = $1 AND workspace_id = $2", [row_id, ws.id]).rowcount
+    if not existing:
+        raise not_found("Billing period not found")
+    found = _invoice_for_row(pool, row_id)
+    inv = found or ensure_for_billing_row(row_id, mode="issue" if issue_now else "draft", actor_id=user.id, workspace_id=ws.id)
+    return get_detail(ws, inv["id"])
+
+
+def generate_billing_row_invoices(db=pool) -> int:
+    """Rows whose invoice date has arrived (not older than 30 days), for companies with automatic invoices on."""
+    rows = db.query(
+        """SELECT b.id, b.workspace_id FROM billing_schedules b
+             JOIN client_subscriptions s ON s.id = b.subscription_id JOIN clients c ON c.id = s.client_id
+             JOIN workspaces w ON w.id = b.workspace_id JOIN invoice_settings st ON st.workspace_id = b.workspace_id
+            WHERE st.auto_invoice <> 'off' AND w.status = 'active' AND c.status = 'active' AND s.status <> 'draft'
+              AND b.status = 'scheduled' AND b.amount > 0
+              AND b.invoice_date <= (now() AT TIME ZONE w.timezone)::date
+              AND b.invoice_date >= (now() AT TIME ZONE w.timezone)::date - 30
+            ORDER BY b.invoice_date LIMIT 200""").rows
+    made = 0
+    for r in rows:
+        try:
+            if ensure_for_billing_row(r["id"], workspace_id=r["workspace_id"]):
+                made += 1
+        except Exception as e:  # noqa: BLE001
+            logger.warning("automatic invoice for billing row %s failed: %s", r["id"], e)
+    return made
+
+
+def discard_drafts_from(db, workspace_id, user_id, subscription_id, day: str) -> None:
+    """A cancelled subscription: unsent drafts for periods that will no longer be owed are withdrawn."""
+    drafts = db.query(
+        """SELECT DISTINCT i.id FROM invoices i JOIN invoice_items x ON x.invoice_id = i.id
+             JOIN billing_schedules b ON b.id = x.billing_schedule_id
+            WHERE i.status = 'draft' AND b.subscription_id = $1 AND b.period_start >= $2""", [subscription_id, day]).rows
+    for d in drafts:
+        db.query("UPDATE invoice_items SET is_void = true WHERE invoice_id = $1", [d["id"]])
+        db.query("UPDATE invoices SET status = 'cancelled', cancelled_at = now(), cancelled_by = $2, cancel_reason = $3 WHERE id = $1",
+                 [d["id"], user_id, "Subscription cancelled"])
+        _refresh_billing_rows(db, d["id"])
+        audit(db, workspace_id=workspace_id, actor_id=user_id, action="invoice.cancelled", entity_type="invoice", entity_id=d["id"],
+              metadata={"reason": "Subscription cancelled", "wasStatus": "draft"})
+
+
 def reminder_attachment(db, n: dict) -> Optional[dict]:
     """For a queued client email: the invoice PDF to attach and the invoice wording, or None to send it as queued.
 
@@ -859,8 +990,17 @@ def reminder_attachment(db, n: dict) -> Optional[dict]:
                                 sent (the reminder then goes out as a plain reminder that does not mention an invoice).
     Raises when the invoice or its PDF cannot be produced, so the caller can retry instead of sending a wrong email.
     """
+    if n["template"] == "documents":
+        from app.services import client_document_service
+        return client_document_service.email_attachments(db, n)
     if n["audience"] != "client":
         return None
+    if n["template"] == "subscription_reminder":
+        from app.services import subscription_reminder_service
+        return subscription_reminder_service.email_attachment(db, n)
+    if n["template"] == "receipt":
+        from app.services import client_payment_service as payment_service
+        return payment_service.email_attachment(db, n)
     if n["template"] == "invoice":
         inv = _load(db, n["workspace_id"], n["invoice_id"]) if n.get("invoice_id") else None
         if not inv:
@@ -906,7 +1046,7 @@ def generate_due_invoices(db=pool, now: Optional[datetime] = None) -> int:
                 made += 1
         except Exception as e:  # noqa: BLE001  one bad record must not stop the rest; the next run retries it
             logger.warning("automatic invoice for term %s failed: %s", r["id"], e)
-    return made
+    return made + generate_billing_row_invoices(db)
 
 
 def from_term(ws, user, term_id, issue_now: bool) -> dict:

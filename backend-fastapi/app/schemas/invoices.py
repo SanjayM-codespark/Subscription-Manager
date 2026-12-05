@@ -37,12 +37,13 @@ Qty = Annotated[str, BeforeValidator(_qty)]
 Opt = lambda n: Annotated[Optional[T(n)], BeforeValidator(_empty_to_none)]  # noqa: E731
 OptDate = Annotated[Optional[IsoDate], BeforeValidator(_empty_to_none)]
 InvoiceType = Literal["tax_invoice", "invoice", "proforma"]
-PayMethod = Literal["bank_transfer", "upi", "cash", "cheque", "card", "other"]
+PayMethod = Literal["bank_transfer", "duitnow", "fpx", "upi", "cash", "cheque", "card", "other"]
 
 
 class ItemIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     termId: Optional[Uuid] = None
+    billingScheduleId: Optional[Uuid] = None
     description: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=250)]
     category: Opt(100) = None
     reference: Opt(250) = None
@@ -123,6 +124,28 @@ class PaymentBody(BaseModel):
     method: PayMethod
     transactionRef: Opt(200) = None
     notes: Opt(2000) = None
+    sendReceipt: bool = False
+
+
+class AllocationIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    invoiceId: Uuid
+    amount: Money
+
+
+class ClientPaymentBody(PaymentBody):
+    clientId: Uuid
+    currency: Optional[Annotated[str, StringConstraints(pattern=r"^[A-Z]{3}$")]] = None
+    allocations: Optional[Annotated[list[AllocationIn], Field(max_length=200)]] = None
+
+
+class ClientPaymentListQ(PageQ):
+    q: Optional[T(100)] = None
+    clientId: Optional[Uuid] = None
+
+
+class ClientQ(BaseModel):
+    clientId: Uuid
 
 
 class FromTermBody(BaseModel):

@@ -137,6 +137,23 @@ export const business = {
     list: (id, p) => http.get(`${ws(id)}/renewal-payments`, { params: clean(p) }).then(page),
     update: (id, pid, b) => http.patch(`${ws(id)}/renewal-payments/${pid}`, b).then(unwrap),
   },
+  subscriptions: {
+    list: (id, p) => http.get(`${ws(id)}/client-subscriptions`, { params: clean(p) }).then(unwrapPage),
+    get: (id, sid) => http.get(`${ws(id)}/client-subscriptions/${sid}`).then(unwrap),
+    create: (id, b) => http.post(`${ws(id)}/client-subscriptions`, b).then(unwrap),
+    update: (id, sid, b) => http.put(`${ws(id)}/client-subscriptions/${sid}`, b).then(unwrap),
+    schedule: (id, sid) => http.get(`${ws(id)}/client-subscriptions/${sid}/schedule`).then(unwrap),
+    activate: (id, sid) => http.post(`${ws(id)}/client-subscriptions/${sid}/activate`).then(unwrap),
+    cancel: (id, sid, b) => http.post(`${ws(id)}/client-subscriptions/${sid}/cancel`, b).then(unwrap),
+  },
+  catalogue: {
+    options: (id) => http.get(`${ws(id)}/catalogue-services/options`).then(unwrap),
+    list: (id, p) => http.get(`${ws(id)}/catalogue-services`, { params: clean(p) }).then(unwrapPage),
+    get: (id, sid) => http.get(`${ws(id)}/catalogue-services/${sid}`).then(unwrap),
+    create: (id, b) => http.post(`${ws(id)}/catalogue-services`, b).then(unwrap),
+    update: (id, sid, b) => http.put(`${ws(id)}/catalogue-services/${sid}`, b).then(unwrap),
+    setActive: (id, sid, isActive) => http.patch(`${ws(id)}/catalogue-services/${sid}/status`, { isActive }).then(unwrap),
+  },
   categories: {
     list: (id, includeInactive) => http.get(`${ws(id)}/service-categories`, { params: includeInactive ? { includeInactive: 'true' } : {} }).then(unwrap),
     create: (id, name) => http.post(`${ws(id)}/service-categories`, { name }).then(unwrap),
@@ -159,11 +176,59 @@ export const business = {
 };
 
 /** Invoice Management (company workspaces): invoices for client renewals, their PDFs, emails and payments. */
+const subRem = (id) => `${ws(id)}/subscription-reminders`;
+export const subscriptionReminders = {
+  overview: (id) => http.get(subRem(id)).then(unwrap),
+  saveSettings: (id, b) => http.put(`${subRem(id)}/settings`, b).then(unwrap),
+  createRule: (id, b) => http.post(`${subRem(id)}/rules`, b).then(unwrap),
+  updateRule: (id, rid, b) => http.put(`${subRem(id)}/rules/${rid}`, b).then(unwrap),
+  deleteRule: (id, rid) => http.delete(`${subRem(id)}/rules/${rid}`).then(unwrap),
+  assignService: (id, sid, b) => http.put(`${subRem(id)}/services/${sid}`, b).then(unwrap),
+  templates: (id) => http.get(`${subRem(id)}/templates`).then(unwrap),
+  saveTemplate: (id, code, b) => http.put(`${subRem(id)}/templates/${code}`, b).then(unwrap),
+  resetTemplate: (id, code) => http.delete(`${subRem(id)}/templates/${code}`).then(unwrap),
+  preview: (id, code, b) => http.post(`${subRem(id)}/templates/${code}/preview`, b).then(unwrap),
+  sendTest: (id, code, b) => http.post(`${subRem(id)}/templates/${code}/test`, b).then(unwrap),
+  sendNow: (id, b) => http.post(`${subRem(id)}/send`, b).then(unwrap),
+  log: (id, p) => http.get(`${subRem(id)}/log`, { params: clean(p) }).then(unwrapPage),
+  forSubscription: (id, sid) => http.get(`${subRem(id)}/subscriptions/${sid}`).then(unwrap),
+  assign: (id, sid, b) => http.put(`${subRem(id)}/subscriptions/${sid}`, b).then(unwrap),
+  skip: (id, sid, b) => http.put(`${subRem(id)}/subscriptions/${sid}/skip`, b).then(unwrap),
+};
+
+const docs = (id) => `${ws(id)}/client-documents`;
+const asFile = { headers: { 'Content-Type': 'application/octet-stream' } };
+export const clientDocuments = {
+  list: (id, p) => http.get(docs(id), { params: clean(p) }).then(unwrap),
+  get: (id, did) => http.get(`${docs(id)}/${did}`).then(unwrap),
+  upload: (id, p, file) => http.post(docs(id), file, { params: clean({ ...p, fileName: file.name }), ...asFile }).then(unwrap),
+  replace: (id, did, file) => http.put(`${docs(id)}/${did}/file`, file, { params: { fileName: file.name }, ...asFile }).then(unwrap),
+  update: (id, did, b) => http.put(`${docs(id)}/${did}`, b).then(unwrap),
+  remove: (id, did) => http.delete(`${docs(id)}/${did}`).then(unwrap),
+  blob: (id, did, version) => http.get(`${docs(id)}/${did}/file`, { params: clean({ version }), responseType: 'blob' }).then((r) => r.data),
+  /** Same-origin address for the preview frame (the session cookie authenticates it). */
+  previewUrl: (id, did) => `${http.defaults.baseURL}${docs(id)}/${did}/file?disposition=inline`,
+  checklist: (id, subscriptionId) => http.get(`${docs(id)}/checklist/${subscriptionId}`).then(unwrap),
+  email: (id, b) => http.post(`${docs(id)}/email`, b).then(unwrap),
+};
+
+export const clientPayments = {
+  list: (id, p) => http.get(`${ws(id)}/client-payments`, { params: clean(p) }).then(unwrapPage),
+  open: (id, clientId) => http.get(`${ws(id)}/client-payments/open`, { params: { clientId } }).then(unwrap),
+  receive: (id, b) => http.post(`${ws(id)}/client-payments`, b).then(unwrap),
+  receiptBlob: (id, pid) => http.get(`${ws(id)}/client-payments/${pid}/receipt`, { params: { disposition: 'attachment' }, responseType: 'blob' }).then((r) => r.data),
+  sendReceipt: (id, pid) => http.post(`${ws(id)}/client-payments/${pid}/send`).then(unwrap),
+  uploadSlip: (id, pid, file) => http.put(`${ws(id)}/client-payments/${pid}/attachment`, file, { headers: { 'Content-Type': file.type } }).then(unwrap),
+  slipBlob: (id, pid) => http.get(`${ws(id)}/client-payments/${pid}/attachment`, { responseType: 'blob' }).then((r) => r.data),
+  applyCredit: (id, invoiceId) => http.post(`${ws(id)}/invoices/${invoiceId}/apply-credit`).then(unwrap),
+};
+
 export const invoices = {
   list: (id, p) => http.get(`${ws(id)}/invoices`, { params: clean(p) }).then(page),
   get: (id, iid) => http.get(`${ws(id)}/invoices/${iid}`).then(unwrap),
   billableTerms: (id, clientId) => http.get(`${ws(id)}/invoices/billable-terms`, { params: { clientId } }).then(unwrap),
   create: (id, b) => http.post(`${ws(id)}/invoices`, b).then(unwrap),
+  fromBillingRow: (id, rowId, issue = false) => http.post(`${ws(id)}/billing-schedules/${rowId}/invoice`, { issue }).then(unwrap),
   fromTerm: (id, termId, issue = false) => http.post(`${ws(id)}/service-renewals/${termId}/invoice`, { issue }).then(unwrap),
   update: (id, iid, b) => http.patch(`${ws(id)}/invoices/${iid}`, b).then(unwrap),
   issue: (id, iid) => http.post(`${ws(id)}/invoices/${iid}/issue`).then(unwrap),

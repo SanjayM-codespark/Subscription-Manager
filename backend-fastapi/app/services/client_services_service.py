@@ -653,7 +653,8 @@ def update_category(ws, user, id_, patch: dict) -> dict:
 
 
 def remove_category(ws, user, id_) -> dict:
-    used = query("SELECT 1 FROM client_services WHERE category_id = $1 AND workspace_id = $2 LIMIT 1", [id_, ws.id]).rowcount
+    used = query("""SELECT 1 FROM client_services WHERE category_id = $1 AND workspace_id = $2
+                    UNION ALL SELECT 1 FROM services WHERE category_id = $1 AND workspace_id = $2 LIMIT 1""", [id_, ws.id]).rowcount
     sql = ("UPDATE service_categories SET is_active = false WHERE id = $1 AND workspace_id = $2 RETURNING id" if used
            else "DELETE FROM service_categories WHERE id = $1 AND workspace_id = $2 RETURNING id")
     if not query(sql, [id_, ws.id]).rowcount:

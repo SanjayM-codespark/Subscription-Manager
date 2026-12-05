@@ -13,6 +13,10 @@ import { ClientFormPage, ClientProfilePage, ClientsPage } from './features/clien
 import { ServiceDetailPage, ServiceFormPage, ServicesPage } from './features/clients/ServicesPages.jsx';
 import { BusinessNotificationsPage, BusinessPaymentsPage, BusinessReportsPage, BusinessSettingsPage, CalendarPage, ServiceCategoriesPage } from './features/clients/BusinessPages.jsx';
 import { InvoiceDetailPage, InvoiceFormPage, InvoiceSettingsPage, InvoicesPage } from './features/invoices/InvoicesPages.jsx';
+import { ClientPaymentsPage } from './features/clientPayments/ClientPaymentsPage.jsx';
+import { ReminderRulesPage } from './features/subscriptionReminders/ReminderRulesPage.jsx';
+import { CatalogueFormPage, CataloguePage } from './features/catalogue/CataloguePages.jsx';
+import { SubscriptionDetailPage, SubscriptionFormPage, SubscriptionsPage } from './features/subscriptions/SubscriptionPages.jsx';
 import { RenewalListPage } from './features/renewals/RenewalListPage.jsx';
 import { RenewalFormPage } from './features/renewals/RenewalFormPage.jsx';
 import { RenewalDetailPage } from './features/renewals/RenewalDetailPage.jsx';
@@ -69,6 +73,13 @@ export default function App() {
             <Route path="clients/:clientId" element={<ClientProfilePage />} />
             <Route path="clients/:clientId/dashboard" element={<ClientDashboardPage />} />
             <Route path="clients/:clientId/edit" element={<RequireAccess permission="clients.write"><ClientFormPage /></RequireAccess>} />
+            <Route path="catalogue" element={<CataloguePage />} />
+            <Route path="subscriptions" element={<SubscriptionsPage />} />
+            <Route path="subscriptions/new" element={<RequireAccess permission="clients.write"><SubscriptionFormPage /></RequireAccess>} />
+            <Route path="subscriptions/:subscriptionId" element={<SubscriptionDetailPage />} />
+            <Route path="subscriptions/:subscriptionId/edit" element={<RequireAccess permission="clients.write"><SubscriptionFormPage /></RequireAccess>} />
+            <Route path="catalogue/new" element={<RequireAccess permission="clients.write"><CatalogueFormPage /></RequireAccess>} />
+            <Route path="catalogue/:serviceId" element={<RequireAccess permission="clients.write"><CatalogueFormPage /></RequireAccess>} />
             <Route path="services" element={<ServicesPage />} />
             <Route path="services/new" element={<RequireAccess permission="clients.write"><ServiceFormPage /></RequireAccess>} />
             <Route path="services/:serviceId" element={<ServiceDetailPage />} />
@@ -76,6 +87,8 @@ export default function App() {
             <Route path="renewals" element={<ServicesPage queue />} />
             <Route path="calendar" element={<CalendarPage />} />
             <Route path="invoices" element={<InvoicesPage />} />
+            <Route path="client-payments" element={<ClientPaymentsPage />} />
+            <Route path="reminder-rules" element={<ReminderRulesPage />} />
             <Route path="invoices/settings" element={<InvoiceSettingsPage />} />
             <Route path="invoices/:invoiceId" element={<InvoiceDetailPage />} />
             <Route path="invoices/:invoiceId/edit" element={<RequireAccess permission="invoices.write"><InvoiceFormPage /></RequireAccess>} />

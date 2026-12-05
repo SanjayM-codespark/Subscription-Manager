@@ -115,7 +115,7 @@ export const INVOICE_STATUS = {
   overdue: { label: 'Overdue', tone: 'danger', icon: 'error' }, cancelled: { label: 'Cancelled', tone: 'neutral', icon: 'cancel' },
 };
 export const INVOICE_TYPES = [['tax_invoice', 'Tax invoice'], ['invoice', 'Invoice'], ['proforma', 'Proforma invoice']];
-export const INVOICE_METHODS = [['bank_transfer', 'Bank transfer'], ['upi', 'UPI'], ['cash', 'Cash'], ['cheque', 'Cheque'], ['card', 'Card (outside this system)'], ['other', 'Other']];
+export const INVOICE_METHODS = [['bank_transfer', 'Bank transfer'], ['duitnow', 'DuitNow'], ['fpx', 'FPX'], ['upi', 'UPI'], ['cash', 'Cash'], ['cheque', 'Cheque'], ['card', 'Card (outside this system)'], ['other', 'Other']];
 export const NOTE_TONE = { sent: 'success', failed: 'danger', pending: 'info', processing: 'info', skipped: 'neutral', cancelled: 'neutral' };
 /** "30 days before expiry" for a reminder offset (negative = after expiry). */
 export const offsetLabel = (d) => (d === 0 ? 'On the expiry date' : d > 0 ? `${d} day${d === 1 ? '' : 's'} before expiry` : `${-d} day${d === -1 ? '' : 's'} after expiry`);

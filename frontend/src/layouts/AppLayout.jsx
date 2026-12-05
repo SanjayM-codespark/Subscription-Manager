@@ -28,10 +28,14 @@ export function Sidebar({ open, onNavigate }) {
             <div className="nav-label">Business Management</div>
             {link('/app', 'Dashboard', 'dashboard', true)}
             {link('/app/business/clients', 'Clients', 'clients')}
+            {link('/app/business/catalogue', 'Service Catalogue', 'categories')}
+            {link('/app/business/subscriptions', 'Client Subscriptions', 'renew')}
             {link('/app/business/services', 'Client Services', 'services')}
             {link('/app/business/renewals', 'Renewals', 'renew')}
             {link('/app/business/calendar', 'Renewal Calendar', 'calendar')}
             {link('/app/business/invoices', 'Invoices', 'invoice')}
+            {link('/app/business/client-payments', 'Receipts & Credit', 'receipt')}
+            {link('/app/business/reminder-rules', 'Reminder Rules', 'reminders')}
             {link('/app/business/payments', 'Payments', 'payments')}
             {link('/app/business/notifications', 'Notifications', 'notifications')}
             {link('/app/business/reports', 'Reports', 'reports')}

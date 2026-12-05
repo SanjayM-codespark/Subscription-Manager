@@ -16,6 +16,7 @@ from app.middleware.auth import AuthCtx, require_auth
 from app.middleware.workspace import WorkspaceCtx
 from app.schemas import invoices as S
 from app.services import invoice_service as svc
+from app.services import client_payment_service as pay
 from app.services import runtime_settings as rs
 from app.services.clients_common import client_access
 from app.utils.http import created, ok
@@ -94,6 +95,59 @@ def create_invoice(workspaceId: UuidPath, body: S.InvoiceCreate, auth: AuthCtx =
 def invoice_from_term(workspaceId: UuidPath, termId: UuidPath, body: S.FromTermBody, auth: AuthCtx = Depends(require_auth),
                       ws: WorkspaceCtx = Depends(WRITE)):
     return created(svc.from_term(ws, auth.user, termId, body.issue))
+
+
+@router.post("/billing-schedules/{rowId}/invoice")
+def invoice_from_billing_row(workspaceId: UuidPath, rowId: UuidPath, body: S.FromTermBody, auth: AuthCtx = Depends(require_auth),
+                             ws: WorkspaceCtx = Depends(WRITE)):
+    return ok(svc.from_billing_row(ws, auth.user, rowId, body.issue))
+
+
+@router.get("/client-payments")
+def list_client_payments(workspaceId: UuidPath, q: S.ClientPaymentListQ = Depends(query_params(S.ClientPaymentListQ)), ws: WorkspaceCtx = Depends(READ)):
+    items, meta = pay.list_payments(ws, q.model_dump())
+    return ok(items, meta)
+
+
+@router.get("/client-payments/open")
+def client_open_invoices(workspaceId: UuidPath, q: S.ClientQ = Depends(query_params(S.ClientQ)), ws: WorkspaceCtx = Depends(READ)):
+    return ok(pay.open_for_client(ws, q.clientId))
+
+
+@router.post("/client-payments")
+def receive_payment(workspaceId: UuidPath, body: S.ClientPaymentBody, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(WRITE)):
+    return created(pay.receive(ws, auth.user, body.model_dump()))
+
+
+@router.get("/client-payments/{paymentId}/receipt")
+def receipt(workspaceId: UuidPath, paymentId: UuidPath, q: S.PdfQ = Depends(query_params(S.PdfQ)), ws: WorkspaceCtx = Depends(READ)):
+    data, name = pay.get_receipt(ws, paymentId)
+    return Response(content=data, media_type="application/pdf",
+                    headers={**_PRIVATE, "Content-Disposition": f'{q.disposition}; filename="{name}"'})
+
+
+@router.post("/client-payments/{paymentId}/send")
+def send_receipt(workspaceId: UuidPath, paymentId: UuidPath, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(WRITE)):
+    return ok(pay.send_receipt(ws, auth.user, paymentId))
+
+
+@router.put("/client-payments/{paymentId}/attachment")
+async def put_client_payment_attachment(workspaceId: UuidPath, paymentId: UuidPath, request: Request,
+                                        auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(WRITE)):
+    data = await _body(request, svc.ATTACHMENT_TYPES)
+    await run_in_threadpool(pay.save_attachment, ws, auth.user, paymentId, data)
+    return ok({"saved": True})
+
+
+@router.get("/client-payments/{paymentId}/attachment")
+def get_client_payment_attachment(workspaceId: UuidPath, paymentId: UuidPath, ws: WorkspaceCtx = Depends(READ)):
+    data, mime = pay.read_attachment(ws, paymentId)
+    return Response(content=data, media_type=mime, headers={**_PRIVATE, "Content-Disposition": "attachment"})
+
+
+@router.post("/invoices/{invoiceId}/apply-credit")
+def apply_credit(workspaceId: UuidPath, invoiceId: UuidPath, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(WRITE)):
+    return ok(pay.apply_credit(ws, auth.user, invoiceId))
 
 
 @router.get("/invoices/{invoiceId}")
