@@ -50,6 +50,11 @@ TEMPLATES = {
                 "(invoice {invoice_number}, attached).\n\n{payment_instructions}\n\nIf you have already paid, please send us the payment slip." + _SIGN),
     "document_expiring": ("Document expiring", "document", _DOCUMENT, "{document} of {client} expires on {expiry_date}",
                           "The document {document} of {client} expires on {expiry_date}, in {days} days. Please arrange a new copy." + _SIGN),
+    "renewal_confirmed": ("Renewal confirmed", "confirmation",
+                          (*_COMMON, "service", "subscription_number", "start_date", "expiry_date", "amount"),
+                          "{service} renewed until {expiry_date}",
+                          "Dear {contact_person},\n\nYour {service} has been renewed ({subscription_number}).\n\n"
+                          "New term: {start_date} to {expiry_date}\nAmount per bill: {amount}\n\nThank you." + _SIGN),
     "invoice": ("Invoice", "invoice", _INVOICE, "Invoice {invoice_number} for {service}",
                 "Dear {contact_person},\n\nPlease find attached invoice {invoice_number} for {service}.\n\nAmount: {amount}\nBalance due: {balance}\n"
                 "Due date: {due_date}\n\n{payment_instructions}" + _SIGN),
@@ -141,6 +146,9 @@ def _company(db, workspace_id) -> tuple[str, str]:
     return name, pay or "Please contact us for payment details."
 
 
+_RENEWED = ("EXISTS (SELECT 1 FROM client_subscriptions n WHERE n.renewed_from_id = s.id "
+            "AND (n.status <> 'cancelled' OR n.cancel_date > n.start_date))")
+
 _SUB_SQL = """SELECT s.id, s.workspace_id, s.client_id, s.status, s.seq_no, s.expiry_date, c.company_name, c.contact_person, c.primary_email,
        c.status AS client_status, v.name AS service_name,
        COALESCE(s.renewal_rule_id, v.renewal_rule_id) AS renewal_rule_id, COALESCE(s.payment_rule_id, v.payment_rule_id) AS payment_rule_id
@@ -165,6 +173,27 @@ def _renewal_values(sub: dict, company: str, today: str) -> dict:
             "service": sub["service_name"], "subscription_number": f"SUB-{int(sub['seq_no']):04d}",
             "expiry_date": long_date(sub["expiry_date"]) if sub["expiry_date"] else "-",
             "days": str(abs(diff_days(sub["expiry_date"], today))) if sub["expiry_date"] else "-"}
+
+
+def _confirmation_values(db, subscription_id, company: str) -> dict:
+    s = db.query(f"{_SUB_SQL.replace('SELECT s.id,', 'SELECT s.start_date, s.total_amount, s.currency, s.id,')} WHERE s.id = $1",
+                 [subscription_id]).rows[0]
+    return {"client": s["company_name"], "contact_person": s["contact_person"] or s["company_name"], "company": company,
+            "service": s["service_name"], "subscription_number": f"SUB-{int(s['seq_no']):04d}", "start_date": long_date(s["start_date"]),
+            "expiry_date": long_date(s["expiry_date"]), "amount": format_amount(s["total_amount"], s["currency"])}
+
+
+def queue_confirmation(db, workspace_id, subscription_id, *, invoice_id=None, user_id=None) -> list[str]:
+    """The 'renewal confirmed' email of a new term. Returns who it goes to: nobody when the client takes no email."""
+    s = db.query(f"{_SUB_SQL} WHERE s.workspace_id = $1 AND s.id = $2", [workspace_id, subscription_id]).rows[0]
+    if not client_email_allowed(db, s["client_id"], client_settings(db, workspace_id)):
+        return []
+    to = _recipients(db, s["client_id"], s["primary_email"], "primary")
+    message = render(db, workspace_id, "renewal_confirmed", _confirmation_values(db, subscription_id, _company(db, workspace_id)[0]))
+    _queue(db, workspace_id=workspace_id, client_id=s["client_id"], code="renewal_confirmed", message=message, recipients=to,
+           key=f"renewed:{subscription_id}", subscription_id=subscription_id, invoice_id=invoice_id, anchor=s["expiry_date"],
+           user_id=user_id, template="renewal_confirmation")
+    return to
 
 
 def invoice_values(db, inv: dict, today: str) -> dict:
@@ -203,12 +232,16 @@ def preview(ws, code: str, subject: str, body: str) -> dict:
     elif kind == "document":
         rows = query(f"{_DOCUMENT_SQL} AND d.workspace_id = $1 ORDER BY d.seq_no DESC LIMIT 1", [ws.id]).rows
         values = _document_values(rows[0], company, today_in(ws.timezone)) if rows else None
+    elif kind == "confirmation":
+        rows = query(f"{_SUB_SQL} WHERE s.workspace_id = $1 AND s.status = 'active' AND s.expiry_date IS NOT NULL "
+                     "ORDER BY s.seq_no DESC LIMIT 1", [ws.id]).rows
+        values = _confirmation_values(pool, rows[0]["id"], company) if rows else None
     real = values is not None
     if not values:
         values = {"client": "Sample Client", "contact_person": "Sample Person", "company": company, "service": "Sample service",
                   "subscription_number": "SUB-0001", "expiry_date": "31 December 2026", "days": "7", "invoice_number": "INV-2026-0001",
                   "due_date": "1 January 2027", "amount": "MYR 1,000.00", "balance": "MYR 1,000.00",
-                  "payment_instructions": "Payment details appear here.", "receipt_number": "RCP-2026-0001", "document": "Sample agreement"}
+                  "payment_instructions": "Payment details appear here.", "receipt_number": "RCP-2026-0001", "document": "Sample agreement", "start_date": "1 January 2027"}
     return {"subject": email_content.fill(subject, values), "body": email_content.fill(body, values), "sample": not real}
 
 
@@ -350,7 +383,7 @@ def _recipients(db, client_id, primary_email, who: str) -> list[str]:
 
 
 def _queue(db, *, workspace_id, client_id, code, message, recipients, key, subscription_id, invoice_id, anchor, user_id=None,
-           audience="client", document_id=None) -> int:
+           audience="client", document_id=None, template="subscription_reminder") -> int:
     now = datetime.now(timezone.utc)
     queued = 0
     for addr in recipients:
@@ -358,10 +391,10 @@ def _queue(db, *, workspace_id, client_id, code, message, recipients, key, subsc
             """INSERT INTO client_notification_logs(workspace_id, client_id, template, message_code, recipient_email, subject, body_text,
                   dedupe_key, origin, triggered_by, subscription_id, invoice_id, anchor_date, scheduled_for, next_attempt_at,
                   audience, document_id)
-               VALUES ($1,$2,'subscription_reminder',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13,$14,$15)
+               VALUES ($1,$2,$16,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13,$14,$15)
                ON CONFLICT (dedupe_key) DO NOTHING""",
             [workspace_id, client_id, code, addr, message["subject"], message["text"], f"{key}:{addr}", "manual" if user_id else "schedule",
-             user_id, subscription_id, invoice_id, anchor, now, audience, document_id]).rowcount
+             user_id, subscription_id, invoice_id, anchor, now, audience, document_id, template]).rowcount
     return queued
 
 
@@ -388,9 +421,10 @@ def _queue_workspace(db, ws_row: dict, now: datetime) -> int:
     consent = client_settings(db, workspace_id)
     company = _company(db, workspace_id)[0]
     targets = [("renewal", s, s["id"], None, s["expiry_date"]) for s in db.query(
-        f"{_SUB_SQL} WHERE s.workspace_id = $1 AND s.status = 'active' AND s.expiry_date IS NOT NULL AND c.status = 'active'", [workspace_id]).rows]
+        f"{_SUB_SQL} WHERE s.workspace_id = $1 AND s.status = 'active' AND s.expiry_date IS NOT NULL AND c.status = 'active' AND NOT {_RENEWED}", [workspace_id]).rows]
     targets += [("payment", i, i["subscription_id"], i["id"], i["due_date"]) for i in db.query(
-        f"{_INVOICE_SQL} AND i.workspace_id = $1 AND i.status IN ('issued','partially_paid') AND c.status = 'active' ORDER BY i.due_date",
+        f"{_INVOICE_SQL} AND i.workspace_id = $1 AND i.status IN ('issued','partially_paid') AND c.status = 'active' "
+        "AND s.status IS DISTINCT FROM 'suspended' ORDER BY i.due_date",
         [workspace_id]).rows]
     targets += [("document", d, d["subscription_id"], None, d["expiry_date"]) for d in db.query(
         f"{_DOCUMENT_SQL} AND d.workspace_id = $1 AND c.status = 'active'", [workspace_id]).rows]
@@ -457,6 +491,8 @@ def send_now(ws, user, *, code: str, subscription_id=None, invoice_id=None) -> d
             row = rows[0]
             if row["status"] != "active" or not row["expiry_date"]:
                 raise conflict("Only an active subscription with an expiry date can get this reminder")
+            if db.query(f"SELECT 1 FROM client_subscriptions s WHERE s.id = $1 AND {_RENEWED}", [row["id"]]).rowcount:
+                raise conflict("This subscription has already been renewed")
             values, anchor, sid, iid = _renewal_values(row, _company(db, ws.id)[0], today), row["expiry_date"], row["id"], None
         else:
             rows = db.query(f"{_INVOICE_SQL} AND i.workspace_id = $1 AND i.id = $2", [ws.id, invoice_id]).rows if invoice_id else []
@@ -491,11 +527,16 @@ def stop_reason(db, n: dict) -> Optional[str]:
         doc = db.query("SELECT expiry_date FROM client_documents WHERE id = $1 AND deleted_at IS NULL", [n["document_id"]]).rows
         return None if doc and str(doc[0]["expiry_date"]) == str(n["anchor_date"]) else "document changed or removed"
     if n.get("invoice_id"):
+        if db.query("SELECT 1 FROM client_subscriptions WHERE id = $1 AND status = 'suspended'", [n.get("subscription_id")]).rowcount:
+            return "subscription suspended"
         inv = db.query("SELECT status FROM invoices WHERE id = $1", [n["invoice_id"]]).rows
         return None if inv and inv[0]["status"] in ("issued", "partially_paid") else "invoice paid or cancelled"
-    sub = db.query("SELECT status, expiry_date FROM client_subscriptions WHERE id = $1", [n.get("subscription_id")]).rows
+    sub = db.query(f"SELECT s.status, s.expiry_date, {_RENEWED} AS renewed FROM client_subscriptions s WHERE s.id = $1",
+                   [n.get("subscription_id")]).rows
     if not sub or sub[0]["status"] != "active":
         return "subscription not active"
+    if sub[0]["renewed"]:
+        return "subscription renewed"
     return None if str(sub[0]["expiry_date"]) == str(n["anchor_date"]) else "expiry date changed"
 
 
@@ -524,7 +565,8 @@ def for_subscription(ws, subscription_id) -> dict:
                        LEFT JOIN invoice_items x ON x.billing_schedule_id = b.id AND NOT x.is_void
                        LEFT JOIN invoices i ON i.id = x.invoice_id
                       WHERE b.subscription_id = $1 AND b.status IN ('scheduled','invoiced') ORDER BY b.due_date""", [subscription_id]).rows
-    anchors = [("renewal", sub["expiry_date"], None, None)] if sub["expiry_date"] else []
+    renewed = query(f"SELECT 1 FROM client_subscriptions s WHERE s.id = $1 AND {_RENEWED}", [subscription_id]).rowcount
+    anchors = [("renewal", sub["expiry_date"], None, None)] if sub["expiry_date"] and not renewed else []
     anchors += [("payment", b["due_date"], b["invoice_id"], b["invoice_number"]) for b in bills]
     upcoming = []
     if sub["status"] == "active":
@@ -558,7 +600,7 @@ def log(ws, f: dict):
         """SELECT n.id, n.message_code, n.recipient_email, n.subject, n.status, n.origin, n.created_at, n.sent_at, n.last_error, c.company_name,
                   COUNT(*) OVER() AS total
              FROM client_notification_logs n JOIN clients c ON c.id = n.client_id
-            WHERE n.workspace_id = $1 AND n.template = 'subscription_reminder' ORDER BY n.created_at DESC, n.id""",
+            WHERE n.workspace_id = $1 AND n.template IN ('subscription_reminder','renewal_confirmation') ORDER BY n.created_at DESC, n.id""",
         [ws.id], f["page"], f["pageSize"])
     return [{"id": r["id"], "clientName": r["company_name"], "recipient": r["recipient_email"], "subject": r["subject"],
              "templateName": TEMPLATES.get(r["message_code"], (r["message_code"],))[0], "status": r["status"], "automatic": r["origin"] == "schedule",

@@ -2,7 +2,7 @@
 :root {
   /* colour */
   --bg: #f5f7fa; --surface: #fff; --text: #1b2430; --muted: #627086; --border: #dde3ec;
-  --primary: #D71920; --primary-d: #b0141a; --primary-soft: #fdeaea;
+  --primary: #D71920; --chart-1: #2a78d6; --primary-d: #b0141a; --primary-soft: #fdeaea;
   --danger: #c62828; --danger-soft: #fdecea; --warn: #b45309; --warn-soft: #fff4e0;
   --success: #15803d; --success-soft: #e6f5ec; --info: #1e5fb4; --info-soft: #e8f1fd;
   /* typography: Montserrat everywhere (400 body, 500 labels/nav, 600 buttons/subheadings, 700 headings/metrics) */
@@ -23,7 +23,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --bg: #0f141b; --surface: #171e28; --text: #e6ebf2; --muted: #93a1b5; --border: #2a3441;
-    --primary: #f0494f; --primary-d: #d71920; --primary-soft: #3a1a1c;
+    --primary: #f0494f; --chart-1: #3987e5; --primary-d: #d71920; --primary-soft: #3a1a1c;
     --danger: #ff6b6b; --danger-soft: #3a1c1c; --warn: #f5a524; --warn-soft: #3a2c12;
     --success: #4ade80; --success-soft: #14301f; --info: #7fb2ff; --info-soft: #172a45;
     color-scheme: dark;

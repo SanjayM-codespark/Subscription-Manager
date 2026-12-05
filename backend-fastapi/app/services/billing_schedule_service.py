@@ -21,9 +21,22 @@ def term_expiry(start: str, months):
     return anniversary if int(anniversary[8:10]) < int(start[8:10]) else add_days(anniversary, -1)
 
 
+def _shifted(spans: list, pauses: list) -> list:
+    """(begin, end, days moved) after suspensions that extended the term: what began on or after a pause moves later by its
+    length; the period running when it began just ends later."""
+    out = [(b, e, 0) for b, e in spans]
+    for pause in pauses:
+        since, days = pause["from"], pause["days"]
+        out = [(add_days(b, days), add_days(e, days) if e else e, moved + days) if b >= since
+               else (b, add_days(e, days), moved) if e and e >= since else (b, e, moved) for b, e, moved in out]
+    return out
+
+
 def periods(sub: dict, today: str) -> list[dict]:
     """The rows a subscription should have. Cycles are counted from the start date, so month ends never drift."""
     start, expiry = sub["start_date"], sub["expiry_date"]
+    if expiry and sub.get("extended_days"):
+        expiry = add_days(expiry, -sub["extended_days"])   # the days added by suspensions are not charged again
     months = CYCLE_MONTHS.get(sub["billing_cycle"]) or sub["cycle_months"]
     if sub["billing_cycle"] == "one_time":
         spans = [(start, expiry)]
@@ -40,7 +53,7 @@ def periods(sub: dict, today: str) -> list[dict]:
             begin, n = add_days(end, 1), n + 1
 
     rows = []
-    for no, (begin, end) in enumerate(spans, start=1):
+    for no, (begin, end, moved) in enumerate(_shifted(spans, (sub.get("pauses") or {}).get("items", [])), start=1):
         if sub["billing_mode"] == "advance":
             invoice = add_days(begin, -sub["invoice_lead_days"])
             due = begin
@@ -48,7 +61,7 @@ def periods(sub: dict, today: str) -> list[dict]:
             invoice = add_days(end or begin, 1)
             due = add_days(invoice, sub["payment_terms_days"])
         if no == 1:
-            invoice = sub["first_invoice_date"]
+            invoice = add_days(sub["first_invoice_date"], moved)
             # billed after the period began (or in arrears): allow the payment terms from the invoice
             due = begin if sub["billing_mode"] == "advance" and invoice <= begin else add_days(invoice, sub["payment_terms_days"])
         rows.append({"period_no": no, "period_start": begin, "period_end": end, "invoice_date": invoice, "due_date": due})

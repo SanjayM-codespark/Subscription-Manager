@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, model_validator
 from app.core.errors import bad_request
 from app.utils.validation import IsoDate, Money, Uuid, trimmed
 
-Status = Literal["draft", "active", "due_soon", "grace", "expired", "cancelled"]
+Status = Literal["draft", "active", "due_soon", "grace", "expired", "renewed", "suspended", "cancelled"]
 
 
 class SubscriptionFields(BaseModel):
@@ -46,6 +46,23 @@ class SubscriptionCreate(SubscriptionFields):
 class CancelBody(BaseModel):
     reason: trimmed(1, 500)
     effectiveDate: Optional[IsoDate] = None
+
+
+class RenewBody(BaseModel):
+    startDate: Optional[IsoDate] = None        # empty = the day after the current expiry
+    termMonths: Optional[int] = Field(None, ge=1, le=600)
+    unitPrice: Optional[Money] = None          # empty = the current price
+    createInvoice: bool = True
+    sendConfirmation: bool = True
+
+
+class SuspendBody(BaseModel):
+    reason: trimmed(1, 500)
+    fromDate: Optional[IsoDate] = None
+
+
+class ResumeBody(BaseModel):
+    extend: bool = False
 
 
 class SubscriptionListQ(BaseModel):

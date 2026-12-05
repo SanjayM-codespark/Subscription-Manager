@@ -17,6 +17,7 @@ from app.notifications.dispatcher import dispatch_client_due, dispatch_due, plan
 from app.services.billing_schedule_service import refresh_schedules
 from app.services.invoice_service import generate_due_invoices
 from app.services.subscription_reminder_service import queue_due as queue_subscription_reminders
+from app.services.subscription_renewal_service import auto_renew_due
 from app.services.subscriptions_service import run_lifecycle
 from app.services.trial_service import dispatch_notifications as dispatch_trial_reminders
 
@@ -52,6 +53,8 @@ JOBS = [
     ("dispatch-trials", dispatch_trial_reminders, DISPATCH_EVERY_S),
     ("plan", plan_all_reminders, PLAN_EVERY_S),
     ("schedules", refresh_schedules, PLAN_EVERY_S),
+    # the next term of auto-renewing client subscriptions, before the invoices job bills it
+    ("auto-renew", auto_renew_due, PLAN_EVERY_S),
     # invoices prepared (or issued) ahead of renewal, for workspaces that switched automatic invoices on
     ("invoices", generate_due_invoices, PLAN_EVERY_S),
     # paid-term expiry, grace period, expiry reminders and clean-up of unpaid registrations

@@ -18,21 +18,28 @@ from app.services.clients_common import assert_in_workspace, log_activity
 from app.utils.dates import add_days, add_months, today_in
 from app.utils.pagination import like_pattern, page_rows
 
+# a renewal counts until it is cancelled before it ever started
+LIVE_RENEWAL = "(n.status <> 'cancelled' OR n.cancel_date > n.start_date)"
+
 # $1 workspace, $2 today, $3 "due soon" window in days. A cancellation dated in the future has not taken effect yet.
-_STATUS = """CASE
+_STATUS = f"""CASE
     WHEN s.status = 'draft' THEN 'draft'
+    WHEN s.status = 'suspended' THEN 'suspended'
     WHEN s.status = 'cancelled' AND (s.cancel_date IS NULL OR s.cancel_date <= $2::date) THEN 'cancelled'
     WHEN s.expiry_date IS NULL THEN 'active'
+    WHEN EXISTS (SELECT 1 FROM client_subscriptions n WHERE n.renewed_from_id = s.id AND {LIVE_RENEWAL}) THEN 'renewed'
     WHEN s.expiry_date < $2::date THEN CASE WHEN $2::date <= s.expiry_date + s.grace_days THEN 'grace' ELSE 'expired' END
     WHEN s.expiry_date <= $2::date + $3::int THEN 'due_soon'
     ELSE 'active' END"""
 
 _SELECT = f"""SELECT s.*, c.company_name, v.name AS service_name, v.code AS service_code, v.tax_applicable, u.full_name AS assigned_name,
-    {_STATUS} AS display_status
+    {_STATUS} AS display_status, p.seq_no AS renewed_from_no, nx.id AS renewed_to_id, nx.seq_no AS renewed_to_no
   FROM client_subscriptions s
   JOIN clients c ON c.id = s.client_id
   JOIN services v ON v.id = s.service_id
   LEFT JOIN users u ON u.id = s.assigned_user_id
+  LEFT JOIN client_subscriptions p ON p.id = s.renewed_from_id
+  LEFT JOIN LATERAL (SELECT n.id, n.seq_no FROM client_subscriptions n WHERE n.renewed_from_id = s.id AND {LIVE_RENEWAL} LIMIT 1) nx ON true
   WHERE s.workspace_id = $1"""
 
 
@@ -108,6 +115,8 @@ def _dto(r) -> dict:
         "billingCycle": r["billing_cycle"], "cycleMonths": r["cycle_months"], "billingMode": r["billing_mode"],
         "firstInvoiceDate": r["first_invoice_date"], "autoRenew": r["auto_renew"], "assignedUserId": r["assigned_user_id"],
         "assignedName": r["assigned_name"], "notes": r["notes"], "cancelReason": r["cancel_reason"], "cancelDate": r["cancel_date"],
+        "renewedFromId": r["renewed_from_id"], "renewedFromNumber": r["renewed_from_no"], "renewedToId": r["renewed_to_id"],
+        "renewedToNumber": r["renewed_to_no"], "suspendedFrom": r["suspended_from"], "suspendReason": r["suspend_reason"],
     }
 
 
@@ -234,6 +243,10 @@ def _same(a, b) -> bool:
         return False
 
 
+def _renewed(db, id_) -> bool:
+    return bool(db.query(f"SELECT 1 FROM client_subscriptions n WHERE n.renewed_from_id = $1 AND {LIVE_RENEWAL}", [id_]).rowcount)
+
+
 def update(ws, user, id_, d: dict) -> dict:
     def run(db):
         old = _locked(db, ws, id_)
@@ -247,9 +260,13 @@ def update(ws, user, id_, d: dict) -> dict:
         moved = [k for k in ("start_date", "billing_cycle", "cycle_months") if str(values[k]) != str(old[k])]
         if moved and schedule.has_billed_rows(db, id_):
             raise conflict("Periods of this subscription are already invoiced, so its start date and billing cycle cannot change")
-        changes = {k: {"from": str(old[k]), "to": str(v)} for k, v in values.items() if k != "details" and not _same(old[k], v)}
+        changes = {k: {"from": str(old[k]), "to": str(v)} for k, v in values.items() if k not in ("details", "pauses") and not _same(old[k], v)}
         if old["details"]["values"] != values["details"]["values"]:
             changes["details"] = {"from": old["details"]["values"], "to": values["details"]["values"]}
+        if (str(values["expiry_date"]) != str(old["expiry_date"]) or "start_date" in moved) and _renewed(db, id_):
+            raise conflict("This term has been renewed, so its dates cannot change")
+        if "start_date" in moved:   # earlier suspensions belong to the old dates
+            values["extended_days"], values["pauses"] = 0, {"items": []}
         sets = ",".join(f"{c} = ${i}" for i, c in enumerate(values, start=2))
         db.query(f"UPDATE client_subscriptions SET {sets} WHERE id = $1", [id_, *values.values()])
         schedule.sync(db, id_, today_in(ws.timezone))
@@ -282,9 +299,13 @@ def cancel(ws, user, id_, reason: str, effective: Optional[str]) -> dict:
         old = _locked(db, ws, id_)
         if old["status"] == "cancelled":
             raise conflict("This subscription is already cancelled")
+        if _renewed(db, id_):
+            raise conflict("This term has been renewed. Cancel the new term first.")
         # a draft never started, so it is cancelled at once
         day = today_in(ws.timezone) if old["status"] == "draft" else (effective or today_in(ws.timezone))
-        db.query("UPDATE client_subscriptions SET status = 'cancelled', cancel_reason = $2, cancel_date = $3 WHERE id = $1", [id_, reason, day])
+        db.query("UPDATE client_subscriptions SET status = 'cancelled', cancel_reason = $2, cancel_date = $3, suspended_from = NULL WHERE id = $1", [id_, reason, day])
+        db.query("UPDATE client_notification_logs SET status = 'cancelled' WHERE subscription_id = $1 AND status = 'pending' "
+                 "AND template = 'renewal_confirmation'", [id_])
         invoice_service.discard_drafts_from(db, ws.id, user.id, id_, day)
         schedule.void_from(db, id_, day)
         log_activity(db, workspace_id=ws.id, client_id=old["client_id"], actor_id=user.id, action="client_subscription.cancelled",

@@ -1,5 +1,6 @@
 import { SubscriptionReminders } from '../subscriptionReminders/SubscriptionReminders.jsx';
 import { DocumentsPanel } from '../clientDocuments/DocumentsPanel.jsx';
+import { RenewalActions } from './RenewalActions.jsx';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { business, invoices as invoiceApi, workspaces as wsApi } from '../../api/index.js';
@@ -15,7 +16,7 @@ import { formatDate, formatMoney, todayISO } from '../../utils/format.js';
 const BASE = '/app/business/subscriptions';
 const STATUS = {
   draft: ['Draft', 'neutral'], active: ['Active', 'success'], due_soon: ['Due soon', 'warning'], grace: ['Grace', 'warning'],
-  expired: ['Expired', 'danger'], cancelled: ['Cancelled', 'neutral'],
+  expired: ['Expired', 'danger'], renewed: ['Renewed', 'info'], suspended: ['Suspended', 'warning'], cancelled: ['Cancelled', 'neutral'],
 };
 const CYCLES = [['monthly', 'Monthly'], ['quarterly', 'Quarterly'], ['half_yearly', 'Half-yearly'], ['yearly', 'Yearly'], ['one_time', 'One-time'], ['custom', 'Every N months']];
 const cycleLabel = (cycle, months) => (cycle === 'custom' ? `Every ${months} months` : CYCLES.find(([k]) => k === cycle)?.[1]);
@@ -110,6 +111,9 @@ export function SubscriptionDetailPage() {
         ['Tax', `${formatMoney(s.taxAmount, s.currency)} (${Number(s.taxRate)}%)`],
         ['Total per bill', <strong>{formatMoney(s.totalAmount, s.currency)}</strong>],
         ['Auto-renew', s.autoRenew ? 'Yes' : 'No'],
+        ...(s.renewedFromId ? [['Renewal of', <Link to={`${BASE}/${s.renewedFromId}`}>SUB-{String(s.renewedFromNumber).padStart(4, '0')}</Link>]] : []),
+        ...(s.renewedToId ? [['Renewed as', <Link to={`${BASE}/${s.renewedToId}`}>SUB-{String(s.renewedToNumber).padStart(4, '0')}</Link>]] : []),
+        ...(s.suspendedFrom ? [['Suspended since', `${formatDate(s.suspendedFrom)}: ${s.suspendReason}`]] : []),
         ['Assigned staff', s.assignedName ?? 'Unassigned'],
         ['Notes', s.notes ?? '—'],
         ...(s.cancelDate ? [['Cancellation', `${formatDate(s.cancelDate)}: ${s.cancelReason}`]] : []),
@@ -119,6 +123,7 @@ export function SubscriptionDetailPage() {
           <PageHeader icon="renew" title={`${s.clientName}: ${s.serviceName}`}
             actions={editable && (
               <div className="row">
+                <RenewalActions subscription={s} reload={state.reload} />
                 {s.status === 'draft' && <Button icon="confirm" onClick={() => run(() => business.subscriptions.activate(workspace.id, s.id), 'Subscription activated')}>Activate</Button>}
                 <Link className="btn btn-secondary" to={`${BASE}/${s.id}/edit`}>Edit</Link>
                 <Button variant="secondary" icon="cancel" onClick={() => setCancelling({ reason: '', effectiveDate: todayISO(workspace.timezone) })}>Cancel subscription</Button>
@@ -352,7 +357,7 @@ function SubscriptionForm({ subscription, clients, services, members }) {
           <Field label="Billing cycle" as="select" {...bind('billingCycle')}>{CYCLES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Field>
           {v.billingCycle === 'custom' && <Field label="Months between bills" type="number" min="1" {...bind('cycleMonths')} />}
           <Field label="First invoice date" type="date" hint="Leave empty to calculate it from the service" {...bind('firstInvoiceDate')} />
-          <label className="checkbox span-2"><input type="checkbox" checked={v.autoRenew} onChange={(e) => set({ autoRenew: e.target.checked })} /> Auto-renew (recorded now; automatic renewal is built later)</label>
+          <label className="checkbox span-2"><input type="checkbox" checked={v.autoRenew} onChange={(e) => set({ autoRenew: e.target.checked })} /> Auto-renew: start the next term automatically on the expiry date</label>
           <Field className="span-2" label="Internal notes" as="textarea" {...bind('notes')} />
         </div>
       </Card>

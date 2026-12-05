@@ -894,7 +894,7 @@ def ensure_for_billing_row(row_id, *, mode: Optional[str] = None, actor_id=None,
             return found
         rows = db.query(
             """SELECT b.*, s.client_id, s.seq_no AS subscription_no, s.quantity, s.unit_price, s.discount_amount, s.tax_rate,
-                      v.name AS service_name, cat.name AS category_name, w.timezone
+                      v.name AS service_name, cat.name AS category_name, w.timezone, s.status AS subscription_status
                  FROM billing_schedules b JOIN client_subscriptions s ON s.id = b.subscription_id JOIN services v ON v.id = s.service_id
                  LEFT JOIN service_categories cat ON cat.id = v.category_id JOIN workspaces w ON w.id = b.workspace_id
                 WHERE b.id = $1 AND ($2::uuid IS NULL OR b.workspace_id = $2)""", [row_id, workspace_id]).rows
@@ -903,6 +903,10 @@ def ensure_for_billing_row(row_id, *, mode: Optional[str] = None, actor_id=None,
         b = rows[0]
         if b["status"] != "scheduled":
             raise conflict("This billing period cannot be invoiced")
+        if b["subscription_status"] == "suspended":
+            if mode or actor_id:
+                raise conflict("This subscription is suspended. Resume it before invoicing.")
+            return None
         settings = get_settings(db, b["workspace_id"])
         m = mode or settings["auto_invoice"]
         if m == "off":
@@ -951,7 +955,7 @@ def generate_billing_row_invoices(db=pool) -> int:
         """SELECT b.id, b.workspace_id FROM billing_schedules b
              JOIN client_subscriptions s ON s.id = b.subscription_id JOIN clients c ON c.id = s.client_id
              JOIN workspaces w ON w.id = b.workspace_id JOIN invoice_settings st ON st.workspace_id = b.workspace_id
-            WHERE st.auto_invoice <> 'off' AND w.status = 'active' AND c.status = 'active' AND s.status <> 'draft'
+            WHERE st.auto_invoice <> 'off' AND w.status = 'active' AND c.status = 'active' AND s.status NOT IN ('draft','suspended')
               AND b.status = 'scheduled' AND b.amount > 0
               AND b.invoice_date <= (now() AT TIME ZONE w.timezone)::date
               AND b.invoice_date >= (now() AT TIME ZONE w.timezone)::date - 30
@@ -995,7 +999,7 @@ def reminder_attachment(db, n: dict) -> Optional[dict]:
         return client_document_service.email_attachments(db, n)
     if n["audience"] != "client":
         return None
-    if n["template"] == "subscription_reminder":
+    if n["template"] in ("subscription_reminder", "renewal_confirmation"):
         from app.services import subscription_reminder_service
         return subscription_reminder_service.email_attachment(db, n)
     if n["template"] == "receipt":

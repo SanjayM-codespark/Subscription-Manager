@@ -27,6 +27,7 @@ export function Sidebar({ open, onNavigate }) {
           <>
             <div className="nav-label">Business Management</div>
             {link('/app', 'Dashboard', 'dashboard', true)}
+            {link('/app/business/subscription-dashboard', 'Subscription Dashboard', 'dashboard')}
             {link('/app/business/clients', 'Clients', 'clients')}
             {link('/app/business/catalogue', 'Service Catalogue', 'categories')}
             {link('/app/business/subscriptions', 'Client Subscriptions', 'renew')}

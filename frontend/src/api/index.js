@@ -138,6 +138,9 @@ export const business = {
     update: (id, pid, b) => http.patch(`${ws(id)}/renewal-payments/${pid}`, b).then(unwrap),
   },
   subscriptions: {
+    renew: (id, sid, b) => http.post(`${ws(id)}/client-subscriptions/${sid}/renew`, b).then(unwrap),
+    suspend: (id, sid, b) => http.post(`${ws(id)}/client-subscriptions/${sid}/suspend`, b).then(unwrap),
+    resume: (id, sid, b) => http.post(`${ws(id)}/client-subscriptions/${sid}/resume`, b).then(unwrap),
     list: (id, p) => http.get(`${ws(id)}/client-subscriptions`, { params: clean(p) }).then(unwrapPage),
     get: (id, sid) => http.get(`${ws(id)}/client-subscriptions/${sid}`).then(unwrap),
     create: (id, b) => http.post(`${ws(id)}/client-subscriptions`, b).then(unwrap),
@@ -210,6 +213,10 @@ export const clientDocuments = {
   previewUrl: (id, did) => `${http.defaults.baseURL}${docs(id)}/${did}/file?disposition=inline`,
   checklist: (id, subscriptionId) => http.get(`${docs(id)}/checklist/${subscriptionId}`).then(unwrap),
   email: (id, b) => http.post(`${docs(id)}/email`, b).then(unwrap),
+};
+
+export const subscriptionDashboard = {
+  get: (id) => http.get(`${ws(id)}/subscription-dashboard`).then(unwrap),
 };
 
 export const clientPayments = {

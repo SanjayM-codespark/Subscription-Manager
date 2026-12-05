@@ -7,6 +7,7 @@ from app.middleware.auth import AuthCtx, require_auth
 from app.middleware.workspace import WorkspaceCtx
 from app.schemas import client_subscriptions as S
 from app.services import client_subscription_service as subs
+from app.services import subscription_renewal_service as renewals
 from app.services.clients_common import client_access
 from app.utils.http import created, ok
 from app.utils.validation import UuidPath, query_params
@@ -46,6 +47,21 @@ def update(workspaceId: UuidPath, subscriptionId: UuidPath, body: S.Subscription
 @router.post("/{subscriptionId}/activate")
 def activate(workspaceId: UuidPath, subscriptionId: UuidPath, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(WRITE)):
     return ok(subs.activate(ws, auth.user, subscriptionId))
+
+
+@router.post("/{subscriptionId}/renew")
+def renew(workspaceId: UuidPath, subscriptionId: UuidPath, body: S.RenewBody, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(WRITE)):
+    return ok(renewals.renew(ws, auth.user, subscriptionId, body.model_dump()))
+
+
+@router.post("/{subscriptionId}/suspend")
+def suspend(workspaceId: UuidPath, subscriptionId: UuidPath, body: S.SuspendBody, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(WRITE)):
+    return ok(renewals.suspend(ws, auth.user, subscriptionId, body.reason, body.fromDate))
+
+
+@router.post("/{subscriptionId}/resume")
+def resume(workspaceId: UuidPath, subscriptionId: UuidPath, body: S.ResumeBody, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(WRITE)):
+    return ok(renewals.resume(ws, auth.user, subscriptionId, body.extend))
 
 
 @router.post("/{subscriptionId}/cancel")
