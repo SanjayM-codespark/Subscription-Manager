@@ -135,7 +135,8 @@ def change_password(request: Request, body: ChangePasswordBody, auth: AuthCtx = 
 @router.patch("/profile")
 def update_profile(body: ProfileBody, auth: AuthCtx = Depends(require_auth)):
     provided = "phone" in body.model_fields_set
-    return ok({"user": svc.update_profile(auth.user.id, body.fullName, body.phone, provided)})
+    extra = {k: getattr(body, k) for k in ("whatsapp", "signature") if k in body.model_fields_set}
+    return ok({"user": svc.update_profile(auth.user.id, body.fullName, body.phone, provided, extra)})
 
 
 @router.get("/sessions")

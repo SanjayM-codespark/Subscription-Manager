@@ -19,12 +19,12 @@ export function ProfilePage() {
   const toast = useToast();
   const [serverError, setServerError] = useState('');
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({
-    resolver: zodResolver(z.object({ fullName: z.string().trim().min(1, 'Enter your name').max(200), phone: z.string().trim().max(40).optional() })),
-    defaultValues: { fullName: user.fullName, phone: user.phone ?? '' },
+    resolver: zodResolver(z.object({ fullName: z.string().trim().min(1, 'Enter your name').max(200), phone: z.string().trim().max(40).optional(), whatsapp: z.string().trim().max(20).optional(), signature: z.string().trim().max(1000).optional() })),
+    defaultValues: { fullName: user.fullName, phone: user.phone ?? '', whatsapp: user.whatsapp ?? '', signature: user.signature ?? '' },
   });
   const submit = async (v) => {
     setServerError('');
-    try { await auth.updateProfile({ fullName: v.fullName, phone: v.phone || null }); await refreshUser(); toast.success('Profile updated'); }
+    try { await auth.updateProfile({ fullName: v.fullName, phone: v.phone || null, whatsapp: v.whatsapp || '', signature: v.signature || '' }); await refreshUser(); toast.success('Profile updated'); }
     catch (e) { setServerError(apiError(e).message); }
   };
   return (
@@ -36,6 +36,8 @@ export function ProfilePage() {
           <Field label="Email" value={user.email} disabled hint={user.emailVerified ? 'Verified' : 'Not verified yet'} readOnly />
           <Field label="Full name" error={errors.fullName?.message} {...register('fullName')} />
           <Field label="Phone" error={errors.phone?.message} {...register('phone')} />
+          <Field label="WhatsApp number (optional)" error={errors.whatsapp?.message} {...register('whatsapp')} />
+          <Field label="Email signature (optional)" as="textarea" hint="Added to the emails you send to clients. Automatic reminders do not use it." error={errors.signature?.message} {...register('signature')} />
           <Button type="submit" icon="save" loading={isSubmitting}>Save profile</Button>
         </form>
       </Card>

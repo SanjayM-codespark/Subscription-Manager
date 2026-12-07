@@ -282,6 +282,10 @@ def process_client_one(n: dict, providers: Optional[dict] = None, db=pool) -> st
             return "skipped"
         inv = _invoice_for_email(db, n)
         subject, text = (inv["subject"], inv["text"]) if inv else (n["subject"], n["body_text"])
+        if n["audience"] == "client" and n.get("triggered_by"):   # sent by a person: sign it as they chose
+            signed = db.query("SELECT email_signature FROM users WHERE id = $1", [n["triggered_by"]]).rows
+            if signed and signed[0]["email_signature"]:
+                text = f"{text.rstrip()}\n\n{signed[0]['email_signature']}"
         # staff get a button into the app; clients never receive a link to it
         cta = {"label": "Open client", "url": app_link(f"/app/business/clients/{n['client_id']}")} if n["audience"] == "internal" else None
         mail = {"to": n["recipient_email"], "subject": subject, "text": text, "html": text_to_html(subject, text, cta)}

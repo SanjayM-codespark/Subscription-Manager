@@ -56,6 +56,8 @@ class ChangePasswordBody(BaseModel):
 class ProfileBody(BaseModel):
     fullName: Optional[trimmed(1, 200)] = None
     phone: Optional[Phone] = None
+    whatsapp: Optional[trimmed(0, 20)] = None
+    signature: Optional[trimmed(0, 1000)] = None
 
 
 class DeactivateBody(BaseModel):

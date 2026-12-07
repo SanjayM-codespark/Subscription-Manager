@@ -28,6 +28,8 @@ def public_user(u) -> dict:
         "email": u["email"],
         "fullName": u["full_name"],
         "phone": u.get("phone"),
+        "whatsapp": u.get("whatsapp"),
+        "signature": u.get("email_signature"),
         "emailVerified": bool(u["email_verified_at"]),
     }
 
@@ -365,11 +367,18 @@ def change_password(user_id, session_id, current_password, new_password, ip) -> 
     with_tx(run)
 
 
-def update_profile(user_id, full_name, phone, phone_provided: bool) -> dict:
+def update_profile(user_id, full_name, phone, phone_provided: bool, extra: dict | None = None) -> dict:
+    """`extra` holds only what was sent: whatsapp, signature. An empty text clears it."""
+    params = [user_id, full_name, phone, phone_provided]
+    sets = ""
+    for key, column in (("whatsapp", "whatsapp"), ("signature", "email_signature")):
+        if key in (extra or {}):
+            params.append(extra[key] or None)
+            sets += f", {column} = ${len(params)}"
     rows = query(
-        """UPDATE users SET full_name = COALESCE($2, full_name), phone = CASE WHEN $4 THEN $3 ELSE phone END
+        f"""UPDATE users SET full_name = COALESCE($2, full_name), phone = CASE WHEN $4 THEN $3 ELSE phone END{sets}
       WHERE id = $1 RETURNING *""",
-        [user_id, full_name, phone, phone_provided],
+        params,
     ).rows
     return public_user(rows[0])
 
