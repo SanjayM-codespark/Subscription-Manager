@@ -9,6 +9,7 @@ import { apiError } from '../../api/client.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
 import { DependentPicker } from '../clients/DependentsPanel.jsx';
+import { QuotationsPanel } from '../quotations/QuotationsPanel.jsx';
 import { useDebouncedValue, useListParams } from '../../hooks/useListParams.js';
 import { Async, Badge, Button, Card, EmptyState, Field, Modal, PageHeader } from '../../components/common/ui.jsx';
 import { DataTable } from '../../components/common/DataTable.jsx';
@@ -140,6 +141,7 @@ export function SubscriptionDetailPage() {
               <dl className="kv">{s.fields.map((f) => <div key={f.label} style={{ display: 'contents' }}><dt>{f.label}</dt><dd>{fieldText(f, s.details[f.label])}</dd></div>)}</dl>
             </Card>
           )}
+          {can('invoices.read') && <QuotationsPanel subscription={s} onRenewed={state.reload} />}
           <SubscriptionReminders subscriptionId={subscriptionId} />
           <DocumentsPanel clientId={s.clientId} subscriptionId={subscriptionId} />
           {can('tasks.read') && <TasksPanel subscriptionId={subscriptionId} status={s.status} />}

@@ -720,7 +720,7 @@ def log(ws, f: dict):
         """SELECT n.id, n.message_code, n.recipient_email, n.subject, n.status, n.origin, n.created_at, n.sent_at, n.last_error, c.company_name,
                   COUNT(*) OVER() AS total
              FROM client_notification_logs n JOIN clients c ON c.id = n.client_id
-            WHERE n.workspace_id = $1 AND n.template IN ('subscription_reminder','renewal_confirmation','client_message') ORDER BY n.created_at DESC, n.id""",
+            WHERE n.workspace_id = $1 AND n.template IN ('subscription_reminder','renewal_confirmation','client_message','quotation') ORDER BY n.created_at DESC, n.id""",
         [ws.id], f["page"], f["pageSize"])
     return [{"id": r["id"], "clientName": r["company_name"], "recipient": r["recipient_email"], "subject": r["subject"],
              "templateName": TEMPLATES.get(r["message_code"], (r["message_code"],))[0], "status": r["status"], "automatic": r["origin"] == "schedule",

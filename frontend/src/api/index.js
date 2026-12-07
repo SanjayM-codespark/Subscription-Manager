@@ -276,6 +276,15 @@ export const clientFields = {
   save: (id, fields) => http.put(`${ws(id)}/client-fields`, { fields }).then(unwrap),
 };
 
+const quotes = (id, sid) => `${ws(id)}/client-subscriptions/${sid}/quotations`;
+export const quotations = {
+  list: (id, sid) => http.get(quotes(id, sid)).then(unwrap),
+  create: (id, sid, b) => http.post(quotes(id, sid), b).then(unwrap),
+  pdf: (id, sid, qid) => http.get(`${quotes(id, sid)}/${qid}/pdf`, { responseType: 'blob' }).then((r) => r.data),
+  send: (id, sid, qid) => http.post(`${quotes(id, sid)}/${qid}/send`, {}).then(unwrap),
+  decide: (id, sid, qid, status) => http.post(`${quotes(id, sid)}/${qid}/decision`, { status }).then(unwrap),
+};
+
 export const clientMoney = {
   statementPdf: (id, cid, p) => http.get(`${ws(id)}/client-statements/${cid}`, { params: clean({ ...p, format: 'pdf' }), responseType: 'blob' }).then((r) => r.data),
   sendStatement: (id, cid, b) => http.post(`${ws(id)}/client-statements/${cid}/send`, clean(b)).then(unwrap),
