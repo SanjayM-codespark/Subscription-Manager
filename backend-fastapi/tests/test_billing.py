@@ -78,7 +78,7 @@ def test_registration_requires_payment_and_activates_only_after_verified_capture
     token = token_in(last_mail(email, "Payment received"))
     assert c.post("/auth/verify-email", {"token": token}).status == 200
     w = welcomes()
-    assert len(w) == 1 and "1. Add your first renewal" in w[0]["text"] and "Verify your email" not in w[0]["text"] and "/app/getting-started" in w[0]["text"]
+    assert len(w) == 1 and "1. Create your company workspace" in w[0]["text"] and "Verify your email" not in w[0]["text"] and "/app/getting-started" in w[0]["text"]
     assert "<ol" in w[0]["html"] and "thank you for verifying" in w[0]["text"]
     assert c.post("/auth/verify-email", {"token": token}).status == 200, "re-clicking the link is fine"
     assert len(welcomes()) == 1, "and does not send a second welcome"
@@ -286,6 +286,7 @@ def test_welcome_email_and_getting_started_steps_are_editable_in_the_admin_panel
         content["welcome"]["subject"] = "Hello {name}, your {plan} plan is ready"
         content["welcome"]["closing"] = "Questions? Write to help@example.test"
         content["steps"]["personal"] = [{"title": "Step one", "text": "Do the first thing", "path": "/app/renewals"}, {"title": "Step two", "text": "", "path": ""}]
+        content["steps"]["company"] = content["steps"]["personal"]   # every plan is a company plan, so its welcome uses these
         assert op.put("/platform-admin/onboarding", content).status == 200
         bad = {**content, "steps": {**content["steps"], "personal": [{"title": "x", "text": "", "path": "https://evil.test"}]}}
         assert op.put("/platform-admin/onboarding", bad).status == 400

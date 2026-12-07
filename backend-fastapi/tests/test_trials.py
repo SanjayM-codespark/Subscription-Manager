@@ -122,11 +122,13 @@ def test_the_browser_cannot_choose_the_trial_length_or_plan_eligibility(app):
 def test_trial_gets_the_selected_plans_limits_and_nothing_more(app):
     starter = trial_customer(app, planCode="starter")
     ent = starter.get(f"/workspaces/{starter.personal_id}/entitlements").data
-    assert ent["limits"]["maxActiveRenewals"] == 15 and ent["features"]["advancedReports"] is False and ent["features"]["companyWorkspaces"] is False
+    assert ent["limits"]["maxActiveRenewals"] == 15 and ent["features"]["auditHistory"] is False and (ent["limits"]["maxCompanies"], ent["limits"]["maxMembers"]) == (1, 2)
     pro = trial_customer(app, planCode="professional")
     ent = pro.get(f"/workspaces/{pro.personal_id}/entitlements").data
-    assert ent["limits"]["maxActiveRenewals"] == 100 and ent["features"]["advancedReports"] is True and ent["features"]["companyWorkspaces"] is False
-    assert pro.post("/workspaces", {"name": "Nope Co", "timezone": "UTC", "currency": "USD"}).status == 402, "a Professional trial does not grant Business features"
+    assert ent["limits"]["maxActiveRenewals"] == 100 and ent["features"]["auditHistory"] is True and (ent["limits"]["maxCompanies"], ent["limits"]["maxMembers"]) == (1, 8)
+    company = lambda: pro.post("/workspaces", {"name": f"Pro {uniq()}", "timezone": "UTC", "currency": "USD"}).status  # noqa: E731
+    assert company() == 201
+    assert company() != 201, "Professional allows one company"
     biz = trial_customer(app, planCode="business")
     assert biz.post("/workspaces", {"name": f"Biz {uniq()}", "timezone": "UTC", "currency": "USD"}).status == 201
     # editing the plan afterwards never changes a trial that is already running

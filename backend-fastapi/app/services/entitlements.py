@@ -47,7 +47,7 @@ def plan_highlights(plan: dict) -> list[str]:
     out: list[str] = []
     company = features["companyWorkspaces"]
     if company:
-        out += ["Client subscriptions, invoices and email reminders", "Client portal with online payment"]
+        out += ["Unlimited clients and subscriptions", "Invoices and email reminders", "Client portal with online payment"]
     for key, d in LIMITS.items():
         if company and key in ("maxActiveRenewals", "maxCustomCategories"):
             continue   # limits of the earlier renewal lists, which company screens no longer show
@@ -65,7 +65,8 @@ def plan_highlights(plan: dict) -> list[str]:
             continue
         out.append(d["text"](n))
     for key, d in FEATURES.items():
-        if features[key]:
+        # the other switches only affect the earlier renewal lists, so company plans do not advertise them
+        if features[key] and (not company or key == "auditHistory"):
             out.append(d["label"])
     return out
 
