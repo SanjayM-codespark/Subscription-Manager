@@ -146,3 +146,19 @@ def test_rate_limiter_returns_envelope(app, monkeypatch):
     codes = [c.post("/auth/login", {"email": "a@b.test", "password": "x"}).status for _ in range(4)]
     assert codes[:2] == [401, 401] and codes[2] == 429
     rate_limit.auth_limiter.hits.clear()
+
+
+def test_pending_invitation_can_be_accepted_inside_the_app(app):
+    owner, invitee, other = new_user(app, "own"), new_user(app, "inv"), new_user(app, "oth")
+    ws = new_company(owner)
+    assert invitee.get("/workspaces/invitations/mine").data == []
+    assert owner.post(f"/workspaces/{ws}/invitations", {"email": invitee.email, "role": "staff"}).status == 201
+    mine = invitee.get("/workspaces/invitations/mine").data
+    assert len(mine) == 1 and mine[0]["role"] == "staff" and mine[0]["workspaceName"]
+    assert other.get("/workspaces/invitations/mine").data == [], "nobody else sees it"
+    path = f"/workspaces/invitations/{mine[0]['id']}/accept"
+    assert other.post(path).status == 403, "a different address cannot accept"
+    acc = invitee.post(path)
+    assert acc.status == 200 and acc.data["workspaceId"] == ws and acc.data["role"] == "staff"
+    assert invitee.get("/workspaces/invitations/mine").data == []
+    assert invitee.post(path).status == 400, "single use"

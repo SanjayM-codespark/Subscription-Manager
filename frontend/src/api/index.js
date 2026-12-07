@@ -37,6 +37,8 @@ export const workspaces = {
   invite: (id, b) => http.post(`${ws(id)}/invitations`, b).then(unwrap),
   revokeInvite: (id, inv) => http.delete(`${ws(id)}/invitations/${inv}`).then(unwrap),
   acceptInvite: (token) => http.post('/workspaces/invitations/accept', { token }).then(unwrap),
+  myInvitations: () => http.get('/workspaces/invitations/mine').then(unwrap),
+  acceptMyInvite: (id) => http.post(`/workspaces/invitations/${id}/accept`).then(unwrap),
   entitlements: (id) => http.get(`${ws(id)}/entitlements`).then(unwrap),
   auditLogs: (id, p) => http.get(`${ws(id)}/audit-logs`, { params: clean(p) }).then(unwrapPage),
 };

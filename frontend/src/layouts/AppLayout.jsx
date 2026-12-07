@@ -10,6 +10,7 @@ import { useOperator } from '../features/platform-admin/OperatorContext.jsx';
 import { startAlerts } from '../utils/browserAlerts.js';
 import { notifyNotificationsChanged } from '../utils/notificationEvents.js';
 import { Bell } from './Bell.jsx';
+import { PendingInvitations } from './PendingInvitations.jsx';
 import { CreateWorkspaceModal } from '../features/workspaces/CreateWorkspaceModal.jsx';
 import { SHOW_OLD_SCREENS, SHOW_OWN_RENEWALS, SHOW_PERSONAL } from '../utils/oldScreens.js';
 
@@ -120,7 +121,8 @@ function PlanBanner() {
     wsApi.entitlements(workspace.id).then((x) => alive && setE(x)).catch(() => {});
     return () => { alive = false; };
   }, [workspace?.id, tick]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!e) return null;
+  // the hidden personal workspace has no plan of its own, so its messages would only confuse
+  if (!e || (!SHOW_PERSONAL && workspace?.type === 'personal')) return null;
   const trial = !!e.trial;
   const fix = e.youArePayer ? <Link className="btn btn-sm btn-primary" to="/app/subscription">{e.mode === 'none' ? 'Choose a plan' : trial ? 'Upgrade now' : 'Renew subscription'}</Link> : <span>Ask the workspace owner to renew it.</span>;
   if (trial && e.mode === 'restricted') {
@@ -165,6 +167,7 @@ export function AppLayout() {
       <div className="main">
         {workspace?.status === 'suspended' && <div className="banner" role="alert"><span><Icon name="warning" />This workspace is suspended. Contact the platform administrator.</span></div>}
         <PlanBanner />
+        <PendingInvitations />
         <header className="topbar">
           <Button variant="secondary" size="sm" className="menu-btn" onClick={() => setOpen((o) => !o)} aria-label="Toggle menu" aria-expanded={open}><Icon name="menu" /></Button>
           <strong className="hide-sm">{workspace && <Icon name={workspace.type === 'personal' ? 'user' : 'company'} />} {workspace ? (workspace.type === 'personal' ? (SHOW_PERSONAL ? 'Personal workspace' : '') : workspace.name) : ''}</strong>

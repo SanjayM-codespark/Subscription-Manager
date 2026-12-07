@@ -28,6 +28,16 @@ def create_workspace(request: Request, body: CreateWorkspaceBody, auth: AuthCtx 
 
 
 # invitation acceptance is user-scoped, not workspace-scoped (must be registered before /{workspaceId})
+@router.get("/invitations/mine")
+def my_invitations(auth: AuthCtx = Depends(require_auth)):
+    return ok(svc.pending_invitations(auth.user))
+
+
+@router.post("/invitations/{invitationId}/accept")
+def accept_my_invitation(invitationId: UuidPath, request: Request, auth: AuthCtx = Depends(require_auth)):
+    return ok(svc.accept_pending_invitation(auth.user, invitationId, client_ip(request)))
+
+
 @router.post("/invitations/accept")
 def accept_invitation(request: Request, body: TokenBody, auth: AuthCtx = Depends(require_auth)):
     return ok(svc.accept_invitation(auth.user, body.token, client_ip(request)))

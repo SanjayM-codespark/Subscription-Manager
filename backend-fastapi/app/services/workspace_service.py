@@ -300,12 +300,36 @@ def preview_invitation(token: str) -> dict:
     return {"email": r["email"], "role": r["role"], "workspaceName": r["workspace_name"], "inviter": r["inviter"], "hasAccount": r["has_account"]}
 
 
+def pending_invitations(user) -> list[dict]:
+    """Invitations waiting for this account's own address, so they can be accepted without the email link."""
+    rows = query(
+        """SELECT i.id, i.role, i.expires_at, w.name AS workspace_name, u.full_name AS inviter
+             FROM workspace_invitations i
+             JOIN workspaces w ON w.id = i.workspace_id AND w.status = 'active'
+             LEFT JOIN users u ON u.id = i.invited_by
+            WHERE lower(i.email) = lower($1) AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > now()
+              AND NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = i.workspace_id AND m.user_id = $2 AND m.status = 'active')
+            ORDER BY i.created_at DESC""",
+        [user.email, user.id],
+    ).rows
+    return [{"id": r["id"], "role": r["role"], "workspaceName": r["workspace_name"], "inviter": r["inviter"], "expiresAt": r["expires_at"]} for r in rows]
+
+
 def accept_invitation(user, token: str, ip) -> dict:
+    return _accept(user, "i.token_hash = $1", sha256(token), ip)
+
+
+def accept_pending_invitation(user, invitation_id: str, ip) -> dict:
+    """Accepting from inside the app. The route only lets an account with a verified email get here."""
+    return _accept(user, "i.id = $1", invitation_id, ip)
+
+
+def _accept(user, where: str, value: str, ip) -> dict:
     def run(db):
         rows = db.query(
-            """SELECT i.*, w.status AS ws_status FROM workspace_invitations i JOIN workspaces w ON w.id = i.workspace_id
-        WHERE i.token_hash = $1 FOR UPDATE OF i""",
-            [sha256(token)],
+            f"""SELECT i.*, w.status AS ws_status FROM workspace_invitations i JOIN workspaces w ON w.id = i.workspace_id
+        WHERE {where} FOR UPDATE OF i""",
+            [value],
         ).rows
         inv = rows[0] if rows else None
         if (not inv or inv["accepted_at"] or inv["revoked_at"] or inv["expires_at"] < datetime.now(timezone.utc)
