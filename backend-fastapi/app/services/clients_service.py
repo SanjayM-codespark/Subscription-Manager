@@ -3,8 +3,9 @@ from __future__ import annotations
 
 from typing import Optional
 
-from app.core.errors import AppError, conflict, forbidden, not_found
+from app.core.errors import AppError, bad_request, conflict, forbidden, not_found
 from app.database.session import pool, query, sqlstate, with_tx
+from app.services import client_field_service as fields
 from app.services.client_schedule import client_settings, replan_scope
 from app.services.clients_common import client_code, log_activity
 from app.services.own_records import assert_member, client_clause, own_user
@@ -19,6 +20,8 @@ def client_dto(r) -> dict:
         "phone": r["phone"], "altPhone": r["alt_phone"], "address": r["address"], "city": r["city"], "state": r["state"], "country": r["country"],
         "gstNumber": r["gst_number"], "websiteUrl": r["website_url"], "status": r["status"], "notes": r["notes"],
         "assignedUserId": r["assigned_user_id"], "createdAt": r["created_at"], "updatedAt": r["updated_at"],
+        "clientType": r["client_type"], "industry": r["industry"], "whatsapp": r["whatsapp"], "source": r["source"], "tags": r["tags"],
+        "custom": r["custom"],
     }
     if r.get("services") is not None:
         out.update({"services": int(r["services"]), "activeServices": int(r["active_services"]), "overdue": int(r["overdue"]),
@@ -30,7 +33,22 @@ COLS = {
     "companyName": "company_name", "logoUrl": "logo_url", "contactPerson": "contact_person", "primaryEmail": "primary_email",
     "secondaryEmail": "secondary_email", "phone": "phone", "altPhone": "alt_phone", "address": "address", "city": "city", "state": "state",
     "country": "country", "gstNumber": "gst_number", "websiteUrl": "website_url", "status": "status", "notes": "notes", "assignedUserId": "assigned_user_id",
+    "clientType": "client_type", "industry": "industry", "whatsapp": "whatsapp", "source": "source", "tags": "tags", "custom": "custom",
 }
+
+
+def _details(db, ws, d: dict) -> dict:
+    """Tags without repeats, answers checked against the company's fields. An empty type, tag list or answer set means "no change"."""
+    d = {k: v for k, v in d.items() if not (k in ("clientType", "tags", "custom") and v is None)}
+    if "tags" in d:
+        seen: dict = {}
+        for tag in d["tags"]:
+            seen.setdefault(tag.strip().lower(), tag.strip())
+        d["tags"] = [v for k, v in seen.items() if k]
+    if "custom" in d:
+        from app.services.client_subscription_service import _detail_values
+        d["custom"] = _detail_values(fields.get_fields(db, ws.id), d["custom"])
+    return d
 
 
 def _dup_name(e: Exception) -> Exception:
@@ -42,6 +60,7 @@ def _dup_name(e: Exception) -> Exception:
 def create(ws, user, d: dict, ip=None) -> dict:
     if own_user(ws):   # a client added by Staff is theirs
         d = {**d, "assignedUserId": user.id}
+    d = _details(pool, ws, d)
     cols = [k for k in COLS if k in d]
 
     def run(db):
@@ -63,7 +82,10 @@ def update(ws, user, id_, patch: dict) -> dict:
         patch = {key: v for key, v in patch.items() if key != "assignedUserId"}
         if not patch:
             raise forbidden("Ask a manager to change who this client is assigned to")
+    patch = _details(pool, ws, patch)
     cols = [k for k in COLS if k in patch]
+    if not cols:
+        raise bad_request("No changes supplied")
 
     def run(db):
         rows = db.query("SELECT * FROM clients WHERE id = $1 AND workspace_id = $2 FOR UPDATE", [id_, ws.id]).rows
@@ -99,7 +121,8 @@ def list_clients(ws, f: dict):
     if f.get("q"):
         params.append(like_pattern(f["q"]))
         n = len(params)
-        where.append(f"(company_name ILIKE ${n} OR contact_person ILIKE ${n} OR primary_email ILIKE ${n} OR phone ILIKE ${n})")
+        where.append(f"(company_name ILIKE ${n} OR contact_person ILIKE ${n} OR primary_email ILIKE ${n} OR phone ILIKE ${n} "
+                     f"OR industry ILIKE ${n} OR array_to_string(tags, ' ') ILIKE ${n})")
     if f.get("status"):
         params.append(f["status"])
         where.append(f"status = ${len(params)}")

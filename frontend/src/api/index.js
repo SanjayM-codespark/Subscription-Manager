@@ -271,6 +271,11 @@ export const clientDependents = {
   remove: (id, cid, did) => http.delete(`${deps(id, cid)}/${did}`).then(unwrap),
 };
 
+export const clientFields = {
+  get: (id) => http.get(`${ws(id)}/client-fields`).then(unwrap),
+  save: (id, fields) => http.put(`${ws(id)}/client-fields`, { fields }).then(unwrap),
+};
+
 export const clientMoney = {
   statementPdf: (id, cid, p) => http.get(`${ws(id)}/client-statements/${cid}`, { params: clean({ ...p, format: 'pdf' }), responseType: 'blob' }).then((r) => r.data),
   sendStatement: (id, cid, b) => http.post(`${ws(id)}/client-statements/${cid}/send`, clean(b)).then(unwrap),

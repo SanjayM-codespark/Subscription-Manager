@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from typing import Annotated, Literal, Optional
+from typing import Annotated, Any, Literal, Optional
 from urllib.parse import urlparse
 
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringConstraints, model_validator
@@ -43,6 +43,10 @@ OptEmail = Annotated[Optional[Email], BeforeValidator(_empty_to_none)]
 OptPhone = Annotated[Optional[Phone], BeforeValidator(_empty_to_none)]
 
 
+ClientType = Optional[Literal["company", "individual"]]
+Tags = Optional[Annotated[list[trimmed(0, 40)], Field(max_length=20)]]
+
+
 class ClientBody(BaseModel):
     companyName: trimmed(1, 200)
     logoUrl: LogoUrl = None
@@ -61,6 +65,12 @@ class ClientBody(BaseModel):
     notes: Optional[T(4000)] = None
     assignedUserId: Optional[Uuid] = None
     sendWelcome: Optional[bool] = None   # empty = follow the company setting
+    clientType: ClientType = None
+    industry: Optional[T(100)] = None
+    whatsapp: OptPhone = None
+    source: Optional[T(100)] = None
+    tags: Tags = None
+    custom: Optional[dict[str, Any]] = None
 
 
 class ClientPatch(BaseModel):
@@ -80,6 +90,12 @@ class ClientPatch(BaseModel):
     status: Optional[Literal["active", "inactive"]] = None
     notes: Optional[T(4000)] = None
     assignedUserId: Optional[Uuid] = None
+    clientType: ClientType = None
+    industry: Optional[T(100)] = None
+    whatsapp: OptPhone = None
+    source: Optional[T(100)] = None
+    tags: Tags = None
+    custom: Optional[dict[str, Any]] = None
 
     @model_validator(mode="after")
     def _some(self):

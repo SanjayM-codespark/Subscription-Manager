@@ -1,5 +1,6 @@
 import { ClientMoney } from '../clientMoney/ClientMoney.jsx';
 import { DependentsPanel } from './DependentsPanel.jsx';
+import { ClientDetailsFields, ClientFieldsModal, detailRows, detailsBody, detailsFrom } from './ClientDetails.jsx';
 import { DocumentsPanel } from '../clientDocuments/DocumentsPanel.jsx';
 import { Fragment, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -28,15 +29,17 @@ export function ClientsPage() {
   const [search, setSearch] = useDebouncedValue(f.q, (q) => list.set({ q }));
   const state = useAsync(() => business.clients.list(workspace.id, list.query), [workspace.id, list.key]);
   const writable = can('clients.write');
+  const [fieldsOpen, setFieldsOpen] = useState(false);
   const filtered = !!(f.q || f.status);
   const add = writable && <Link to={`${BASE}/clients/new`} className="btn btn-primary"><Icon name="add" />Add client</Link>;
   return (
     <>
       <PageHeader icon="clients" title="Clients" subtitle="The companies you sell services to"
-        actions={writable && <div className="row">{can('clients.import') && <Link to={`${BASE}/clients/import`} className="btn btn-secondary"><Icon name="upload" />Import / Export</Link>}{add}</div>} />
+        actions={writable && <div className="row">{can('clients.manage') && <Button variant="secondary" icon="settings" onClick={() => setFieldsOpen(true)}>Client fields</Button>}{can('clients.import') && <Link to={`${BASE}/clients/import`} className="btn btn-secondary"><Icon name="upload" />Import / Export</Link>}{add}</div>} />
+      {fieldsOpen && <ClientFieldsModal onClose={() => setFieldsOpen(false)} />}
       <Card pad={false}>
         <div className="filters">
-          <Field label={<><Icon name="search" /> Search</>} type="search" placeholder="Company, contact, email or phone" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Field label={<><Icon name="search" /> Search</>} type="search" placeholder="Company, contact, email, phone, industry or tag" value={search} onChange={(e) => setSearch(e.target.value)} />
           <Field label="Status" as="select" value={f.status} onChange={(e) => list.set({ status: e.target.value })}>
             <option value="">All</option><option value="active">Active</option><option value="inactive">Inactive</option>
           </Field>
@@ -95,6 +98,7 @@ function ClientForm({ initial }) {
   const people = useAsync(() => (assigns ? workspaces.members(workspace.id) : Promise.resolve([])), [workspace.id, assigns]);
   const [assignee, setAssignee] = useState(initial?.assignedUserId ?? '');
   const [welcome, setWelcome] = useState(''); // '' follows the company setting
+  const [details, setDetails] = useState(() => detailsFrom(initial));
   const navigate = useNavigate();
   const toast = useToast();
   const [serverError, setServerError] = useState('');
@@ -105,7 +109,7 @@ function ClientForm({ initial }) {
   const submit = async (v) => {
     setServerError('');
     try {
-      const body = { ...toBody(v), ...(assigns && (initial || assignee) ? { assignedUserId: assignee || null } : {}), ...(!initial && welcome ? { sendWelcome: welcome === 'yes' } : {}) };
+      const body = { ...toBody(v), ...(assigns && (initial || assignee) ? { assignedUserId: assignee || null } : {}), ...(!initial && welcome ? { sendWelcome: welcome === 'yes' } : {}), ...detailsBody(details, !!initial) };
       const saved = initial ? await business.clients.update(workspace.id, initial.id, body) : await business.clients.create(workspace.id, body);
       toast.success(initial ? 'Client updated' : 'Client added');
       navigate(`${BASE}/clients/${saved.id}`);
@@ -149,6 +153,7 @@ function ClientForm({ initial }) {
           <Field label="Alternative phone (optional)" error={errors.altPhone?.message} {...register('altPhone')} />
         </div>
       </Card>
+      <ClientDetailsFields value={details} onChange={setDetails} />
       <Card icon="home" title="Address">
         <div className="form-grid">
           <Field className="span-2" label="Company address" as="textarea" error={errors.address?.message} {...register('address')} />
@@ -244,7 +249,7 @@ function Overview({ c, reload, writable }) {
         <Card icon="info" title="Client information">
           {dl([
             ['Assigned to', c.assignedName], ['Contact person', c.contactPerson], ['Primary email', c.primaryEmail], ['Secondary email', c.secondaryEmail], ['Phone', c.phone], ['Alternative phone', c.altPhone],
-            ['Address', [c.address, c.city, c.state, c.country].filter(Boolean).join(', ')], ['GST number', c.gstNumber],
+            ['Address', [c.address, c.city, c.state, c.country].filter(Boolean).join(', ')], ['GST number', c.gstNumber], ...detailRows(c),
             ['Website', c.websiteUrl && <a href={c.websiteUrl} target="_blank" rel="noreferrer">{c.websiteUrl}</a>], ['Created', formatDateTime(c.createdAt)], ['Last updated', formatDateTime(c.updatedAt)],
           ])}
         </Card>
