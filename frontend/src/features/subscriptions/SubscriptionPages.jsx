@@ -8,6 +8,7 @@ import { business, invoices as invoiceApi, workspaces as wsApi } from '../../api
 import { apiError } from '../../api/client.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
+import { DependentPicker } from '../clients/DependentsPanel.jsx';
 import { useDebouncedValue, useListParams } from '../../hooks/useListParams.js';
 import { Async, Badge, Button, Card, EmptyState, Field, Modal, PageHeader } from '../../components/common/ui.jsx';
 import { DataTable } from '../../components/common/DataTable.jsx';
@@ -67,7 +68,7 @@ export function SubscriptionsPage() {
           empty={<EmptyState icon="renew" title="No subscriptions found" text="Add a service to the catalogue, then subscribe a client to it." />}
           columns={[
             { key: 'client', header: 'Client', render: (s) => <Link to={`${BASE}/${s.id}`}><strong>{s.clientName}</strong></Link> },
-            { key: 'service', header: 'Service', render: (s) => s.serviceName },
+            { key: 'service', header: 'Service', render: (s) => (s.dependentName ? <>{s.serviceName}<div className="muted">For {s.dependentName}</div></> : s.serviceName) },
             { key: 'amount', header: 'Amount per bill', className: 'num', render: (s) => formatMoney(s.totalAmount, s.currency) },
             { key: 'cycle', header: 'Billing', render: (s) => cycleLabel(s.billingCycle, s.cycleMonths) },
             { key: 'start', header: 'Start', render: (s) => formatDate(s.startDate) },
@@ -101,6 +102,7 @@ export function SubscriptionDetailPage() {
       const rows = [
         ['Status', <StatusBadge status={s.status} />],
         ['Client', s.clientName],
+        ...(s.dependentName ? [['For', s.dependentName]] : []),
         ['Service', `${s.serviceName} (${s.serviceCode})`],
         ['Start date', formatDate(s.startDate)],
         ['Expiry date', s.expiryDate ? formatDate(s.expiryDate) : 'Open-ended'],
@@ -231,7 +233,7 @@ const fromSubscription = (s) => ({
   discountType: s.discountType, discountValue: s.discountValue, taxRate: s.taxRate, startDate: s.startDate,
   expiryDate: s.expiryReason ? s.expiryDate : '', expiryReason: s.expiryReason ?? '', billingCycle: s.billingCycle,
   cycleMonths: s.cycleMonths ? String(s.cycleMonths) : '', firstInvoiceDate: s.firstInvoiceDate, autoRenew: s.autoRenew,
-  assignedUserId: s.assignedUserId ?? '', notes: s.notes ?? '',
+  assignedUserId: s.assignedUserId ?? '', notes: s.notes ?? '', dependentId: s.dependentId ?? '',
 });
 
 function SubscriptionForm({ subscription, clients, services, members }) {
@@ -241,7 +243,7 @@ function SubscriptionForm({ subscription, clients, services, members }) {
   const [v, setV] = useState(() => (subscription ? fromSubscription(subscription) : {
     clientId: '', serviceId: '', details: {}, quantity: '1', unitPrice: '', discountType: 'amount', discountValue: '0', taxRate: '0',
     startDate: todayISO(workspace.timezone), expiryDate: '', expiryReason: '', billingCycle: 'monthly', cycleMonths: '',
-    firstInvoiceDate: '', autoRenew: false, assignedUserId: '', notes: '',
+    firstInvoiceDate: '', autoRenew: false, assignedUserId: '', notes: '', dependentId: '',
   }));
   const [service, setService] = useState(null);
   const [errors, setErrors] = useState({});
@@ -288,6 +290,7 @@ function SubscriptionForm({ subscription, clients, services, members }) {
       discountValue: v.discountValue || '0', taxRate: v.taxRate || '0', startDate: v.startDate, expiryDate: v.expiryDate || null,
       expiryReason: v.expiryReason || null, billingCycle: v.billingCycle, cycleMonths: v.billingCycle === 'custom' ? Number(v.cycleMonths) || null : null,
       firstInvoiceDate: v.firstInvoiceDate || null, autoRenew: v.autoRenew, assignedUserId: v.assignedUserId || null, notes: v.notes || null,
+      ...(v.dependentId ? { dependentId: v.dependentId } : {}),
     };
     setSaving(true);
     try {
@@ -311,7 +314,7 @@ function SubscriptionForm({ subscription, clients, services, members }) {
       {serverError && <div className="form-error" role="alert" style={{ marginBottom: '1rem' }}>{serverError}</div>}
       <Card icon="clients" title="Client and service">
         <div className="form-grid">
-          <Field label="Client" as="select" required disabled={!!subscription} {...bind('clientId')}>
+          <Field label="Client" as="select" required disabled={!!subscription} value={v.clientId} error={errors.clientId} onChange={(e) => set({ clientId: e.target.value, dependentId: '' })}>
             <option value="">Choose a client</option>
             {clients.filter((c) => c.status === 'active' || c.id === v.clientId).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Field>
@@ -320,6 +323,7 @@ function SubscriptionForm({ subscription, clients, services, members }) {
             {subscription && !services.some((s) => s.id === subscription.serviceId) && <option value={subscription.serviceId}>{subscription.serviceName}</option>}
             {services.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.code})</option>)}
           </Field>
+          <DependentPicker clientId={v.clientId} error={errors.dependentId} value={v.dependentId} onChange={(dependentId) => set({ dependentId })} />
           <Field label="Assigned staff" as="select" {...bind('assignedUserId')}>
             <option value="">Unassigned</option>{members.map((m) => <option key={m.userId} value={m.userId}>{m.fullName}</option>)}
           </Field>

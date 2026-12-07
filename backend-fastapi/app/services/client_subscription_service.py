@@ -17,6 +17,7 @@ from app.services.billing_schedule_service import CYCLE_MONTHS, term_expiry
 from app.services.client_schedule import client_settings
 from app.services.clients_common import assert_in_workspace, log_activity
 from app.services.own_records import assert_own, own_user, subscription_clause
+from app.services import client_dependent_service as dependents
 from app.utils.dates import add_days, add_months, today_in
 from app.utils.pagination import like_pattern, page_rows
 
@@ -35,11 +36,12 @@ _STATUS = f"""CASE
     ELSE 'active' END"""
 
 _SELECT = f"""SELECT s.*, c.company_name, v.name AS service_name, v.code AS service_code, v.tax_applicable, u.full_name AS assigned_name,
-    {_STATUS} AS display_status, p.seq_no AS renewed_from_no, nx.id AS renewed_to_id, nx.seq_no AS renewed_to_no
+    dep.name AS dependent_name, {_STATUS} AS display_status, p.seq_no AS renewed_from_no, nx.id AS renewed_to_id, nx.seq_no AS renewed_to_no
   FROM client_subscriptions s
   JOIN clients c ON c.id = s.client_id
   JOIN services v ON v.id = s.service_id
   LEFT JOIN users u ON u.id = s.assigned_user_id
+  LEFT JOIN client_dependents dep ON dep.id = s.dependent_id
   LEFT JOIN client_subscriptions p ON p.id = s.renewed_from_id
   LEFT JOIN LATERAL (SELECT n.id, n.seq_no FROM client_subscriptions n WHERE n.renewed_from_id = s.id AND {LIVE_RENEWAL} LIMIT 1) nx ON true
   WHERE s.workspace_id = $1"""
@@ -110,6 +112,7 @@ def _dto(r) -> dict:
     return {
         "id": r["id"], "number": r["seq_no"], "clientId": r["client_id"], "clientName": r["company_name"], "serviceId": r["service_id"],
         "serviceName": r["service_name"], "serviceCode": r["service_code"], "status": r["display_status"],
+        "dependentId": r["dependent_id"], "dependentName": r["dependent_name"],
         "fields": r["details"]["fields"], "details": r["details"]["values"], "quantity": r["quantity"], "unitPrice": r["unit_price"],
         "discountType": r["discount_type"], "discountValue": r["discount_value"], "discountAmount": r["discount_amount"],
         "taxable": r["tax_applicable"] or Decimal(r["tax_rate"]) > 0, "taxRate": r["tax_rate"], "taxAmount": r["tax_amount"], "totalAmount": r["total_amount"], "currency": r["currency"],
@@ -193,7 +196,7 @@ def _values(d: dict, terms: dict, fields: list) -> dict:
         "tax_rate": tax_rate, "discount_amount": money["discount"], "tax_amount": money["tax"], "total_amount": money["total"],
         "start_date": start, "expiry_date": expiry, "expiry_reason": d.get("expiryReason") if changed_by_hand else None,
         "billing_cycle": cycle, "cycle_months": months, "first_invoice_date": first, "auto_renew": d["autoRenew"],
-        "assigned_user_id": d.get("assignedUserId"), "notes": d.get("notes"),
+        "assigned_user_id": d.get("assignedUserId"), "notes": d.get("notes"), "dependent_id": d.get("dependentId"),
     }
 
 
@@ -210,6 +213,7 @@ def create(ws, user, d: dict) -> dict:
         if not service["is_active"]:
             raise bad_request("Validation failed", {"serviceId": "This service is switched off"})
         _check_assignee(db, ws, d.get("assignedUserId"))
+        dependents.assert_belongs(db, d["clientId"], d.get("dependentId"))
         fields = [{"label": r["label"], "type": r["field_type"], "options": r["options"], "required": r["required"]}
                   for r in db.query("SELECT * FROM service_fields WHERE service_id = $1 ORDER BY position", [service["id"]]).rows]
         values = {
@@ -269,6 +273,7 @@ def update(ws, user, id_, d: dict) -> dict:
             raise conflict("A cancelled subscription cannot be edited")
         if d.get("assignedUserId") != old["assigned_user_id"]:
             _check_assignee(db, ws, d.get("assignedUserId"))
+        dependents.assert_belongs(db, old["client_id"], d.get("dependentId"))
         # tax stays applicable if it was charged before, even if the catalogue was changed since
         terms = {**old, "tax_applicable": old["tax_applicable"] or Decimal(old["tax_rate"]) > 0}
         values = _values(d, terms, old["details"]["fields"])

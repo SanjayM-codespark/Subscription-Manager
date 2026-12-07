@@ -28,6 +28,7 @@ class SubscriptionFields(BaseModel):
     firstInvoiceDate: Optional[IsoDate] = None
     autoRenew: bool = False
     assignedUserId: Optional[Uuid] = None
+    dependentId: Optional[Uuid] = None         # the student, unit or site this is for
     notes: Optional[trimmed(0, 4000)] = None
 
     @model_validator(mode="after")

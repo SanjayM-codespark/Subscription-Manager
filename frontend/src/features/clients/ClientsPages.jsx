@@ -1,4 +1,5 @@
 import { ClientMoney } from '../clientMoney/ClientMoney.jsx';
+import { DependentsPanel } from './DependentsPanel.jsx';
 import { DocumentsPanel } from '../clientDocuments/DocumentsPanel.jsx';
 import { Fragment, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -170,7 +171,7 @@ function ClientForm({ initial }) {
 // --------------------------------------------------------------- profile
 const TABS = [
   { value: 'overview', label: 'Overview' }, { value: 'services', label: 'Services and Renewals' }, { value: 'history', label: 'Renewal History' },
-  { value: 'payments', label: 'Payment History' }, { value: 'documents', label: 'Documents' }, { value: 'money', label: 'Statement and Deposits' }, { value: 'notes', label: 'Notes' },
+  { value: 'payments', label: 'Payment History' }, { value: 'dependents', label: 'Dependents' }, { value: 'documents', label: 'Documents' }, { value: 'money', label: 'Statement and Deposits' }, { value: 'notes', label: 'Notes' },
 ];
 
 export function ClientProfilePage() {
@@ -209,6 +210,7 @@ export function ClientProfilePage() {
             {tab === 'services' && <ClientServices c={c} />}
             {tab === 'history' && <ClientHistory c={c} />}
             {tab === 'payments' && <ClientPayments c={c} />}
+            {tab === 'dependents' && <DependentsPanel clientId={c.id} writable={writable} />}
             {tab === 'documents' && <DocumentsPanel clientId={c.id} />}
             {tab === 'money' && <ClientMoney clientId={c.id} />}
             {tab === 'notes' && <ClientNotes c={c} reload={state.reload} writable={writable} />}
