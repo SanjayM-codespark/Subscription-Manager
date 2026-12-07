@@ -43,9 +43,10 @@ export function InvoicesPage() {
   const [preview, setPreview] = useState(null);
   return (
     <>
-      <PageHeader icon="invoice" title="Invoices" subtitle="Invoices generated automatically for your clients' renewals: issued invoices, payments and emails" actions={(
+      <PageHeader icon="invoice" title="Invoices" subtitle="Invoices for subscriptions and renewals, and one-off charges" actions={(
         <>
           <Link className="btn btn-secondary" to={`${IBASE}/settings`}><Icon name="settings" />Invoice settings</Link>
+          {can('invoices.write') && <Link className="btn btn-primary" to={`${IBASE}/new`}><Icon name="add" />New one-off invoice</Link>}
         </>
       )} />
       <Card pad={false}>
@@ -221,7 +222,7 @@ function InvoiceForm({ settings, initial }) {
 
   return (
     <>
-      <PageHeader icon="invoice" title={editing ? `Edit ${invoiceTitle(initial)}` : 'New invoice'} subtitle={editing ? `${initial.clientName} · draft` : 'Bill one or more of a client\'s renewals on one invoice'} />
+      <PageHeader icon="invoice" title={editing ? `Edit ${invoiceTitle(initial)}` : 'New invoice'} subtitle={editing ? `${initial.clientName} · draft` : 'Add lines for a one-off charge, such as a repair or a registration fee'} />
       {serverError && <div className="form-error" role="alert" style={{ marginBottom: '1rem' }}>{serverError}</div>}
       <Card icon="clients" title="Client and dates">
         <div className="form-grid">

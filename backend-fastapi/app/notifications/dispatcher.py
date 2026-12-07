@@ -244,7 +244,7 @@ def _client_skip_reason(db, n: dict) -> Optional[str]:
         # an invoice staff chose to email is a transactional message, not a reminder: the reminder opt-out does not apply
         inv = db.query("SELECT status FROM invoices WHERE id = $1", [n.get("invoice_id")]).rows
         return None if inv and inv[0]["status"] != "cancelled" else "invoice cancelled"
-    if n["template"] in ("receipt", "documents", "renewal_confirmation", "client_message"):
+    if n["template"] in ("receipt", "documents", "renewal_confirmation", "client_message", "statement"):
         return None   # transactional, like an invoice email
     if n["template"] == "subscription_reminder":
         from app.services.subscription_reminder_service import stop_reason
@@ -265,7 +265,7 @@ def _invoice_for_email(db, n: dict) -> Optional[dict]:
     try:
         return invoice_service.reminder_attachment(db, n)
     except Exception as e:  # noqa: BLE001
-        if n["template"] in ("invoice", "receipt", "documents", "subscription_reminder", "renewal_confirmation") or n["attempts"] < MAX_ATTEMPTS:
+        if n["template"] in ("invoice", "receipt", "documents", "statement", "subscription_reminder", "renewal_confirmation") or n["attempts"] < MAX_ATTEMPTS:
             raise RuntimeError(f"invoice not ready: {e}") from e
         logger.warning("client reminder %s goes out without its invoice: %s", n["id"], e)
         n["_invoice_error"] = str(e)[:300]

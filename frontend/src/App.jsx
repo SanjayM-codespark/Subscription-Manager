@@ -95,6 +95,7 @@ export default function App() {
             <Route path="renewals" element={<ServicesPage queue />} />
             <Route path="calendar" element={<CalendarPage />} />
             <Route path="invoices" element={<InvoicesPage />} />
+            <Route path="invoices/new" element={<RequireAccess permission="invoices.write"><InvoiceFormPage /></RequireAccess>} />
             <Route path="client-payments" element={<ClientPaymentsPage />} />
             <Route path="reminder-rules" element={<ReminderRulesPage />} />
             <Route path="subscription-dashboard" element={<SubscriptionDashboardPage />} />

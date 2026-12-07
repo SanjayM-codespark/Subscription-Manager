@@ -1,3 +1,4 @@
+import { ClientMoney } from '../clientMoney/ClientMoney.jsx';
 import { DocumentsPanel } from '../clientDocuments/DocumentsPanel.jsx';
 import { Fragment, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -169,7 +170,7 @@ function ClientForm({ initial }) {
 // --------------------------------------------------------------- profile
 const TABS = [
   { value: 'overview', label: 'Overview' }, { value: 'services', label: 'Services and Renewals' }, { value: 'history', label: 'Renewal History' },
-  { value: 'payments', label: 'Payment History' }, { value: 'documents', label: 'Documents' }, { value: 'notes', label: 'Notes' },
+  { value: 'payments', label: 'Payment History' }, { value: 'documents', label: 'Documents' }, { value: 'money', label: 'Statement and Deposits' }, { value: 'notes', label: 'Notes' },
 ];
 
 export function ClientProfilePage() {
@@ -202,13 +203,14 @@ export function ClientProfilePage() {
             </>
           )} />
         <Card pad={false}>
-          <Tabs label="Client sections" tabs={can('legacy.read') ? TABS : TABS.filter((t) => !['services', 'history', 'payments'].includes(t.value))} value={tab} onChange={setTab} />
+          <Tabs label="Client sections" tabs={TABS.filter((t) => (can('legacy.read') || !['services', 'history', 'payments'].includes(t.value)) && (t.value !== 'money' || can('invoices.read')))} value={tab} onChange={setTab} />
           <div className="card-body">
             {tab === 'overview' && <Overview c={c} reload={state.reload} writable={writable} />}
             {tab === 'services' && <ClientServices c={c} />}
             {tab === 'history' && <ClientHistory c={c} />}
             {tab === 'payments' && <ClientPayments c={c} />}
             {tab === 'documents' && <DocumentsPanel clientId={c.id} />}
+            {tab === 'money' && <ClientMoney clientId={c.id} />}
             {tab === 'notes' && <ClientNotes c={c} reload={state.reload} writable={writable} />}
           </div>
         </Card>

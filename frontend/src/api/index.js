@@ -254,6 +254,14 @@ export const serviceTasks = {
   saveSchedule: (id, sid, items) => http.put(`${ws(id)}/catalogue-services/${sid}/task-schedule`, { items }).then(unwrap),
 };
 
+export const clientMoney = {
+  statementPdf: (id, cid, p) => http.get(`${ws(id)}/client-statements/${cid}`, { params: clean({ ...p, format: 'pdf' }), responseType: 'blob' }).then((r) => r.data),
+  sendStatement: (id, cid, b) => http.post(`${ws(id)}/client-statements/${cid}/send`, clean(b)).then(unwrap),
+  deposits: (id, clientId) => http.get(`${ws(id)}/client-deposits`, { params: { clientId } }).then(unwrap),
+  addDeposit: (id, b) => http.post(`${ws(id)}/client-deposits`, b).then(unwrap),
+  moveDeposit: (id, did, b) => http.post(`${ws(id)}/client-deposits/${did}/movements`, b).then(unwrap),
+};
+
 export const clientPayments = {
   list: (id, p) => http.get(`${ws(id)}/client-payments`, { params: clean(p) }).then(unwrapPage),
   open: (id, clientId) => http.get(`${ws(id)}/client-payments/open`, { params: { clientId } }).then(unwrap),
