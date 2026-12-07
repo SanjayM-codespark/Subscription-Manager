@@ -3,6 +3,7 @@
 A rule is a list of steps; each step is a day offset from an anchor date (negative = before) with a template.
   renewal rules  anchor on a subscription's expiry date
   payment rules  anchor on an unpaid invoice's due date
+  document rule  anchors on a document's expiry date; the task rule on a visit or compliance task's date
 The job queues the reminders that fall due into client_notification_logs; the email worker checks again that each one
 is still wanted (paid, cancelled, opted out) just before sending.
 """
@@ -31,6 +32,7 @@ _INVOICE = (*_COMMON, "service", "invoice_number", "due_date", "amount", "balanc
 _RENEWAL = (*_COMMON, "service", "subscription_number", "expiry_date", "days")
 _SIGN = "\n\nRegards,\n{company}"
 _DOCUMENT = (*_COMMON, "document", "expiry_date", "days")
+_TASK = (*_COMMON, "service", "task", "task_date", "pending_items", "assignee")
 
 # code -> (name, kind, placeholders, subject, body)
 TEMPLATES = {
@@ -50,6 +52,14 @@ TEMPLATES = {
                 "(invoice {invoice_number}, attached).\n\n{payment_instructions}\n\nIf you have already paid, please send us the payment slip." + _SIGN),
     "document_expiring": ("Document expiring", "document", _DOCUMENT, "{document} of {client} expires on {expiry_date}",
                           "The document {document} of {client} expires on {expiry_date}, in {days} days. Please arrange a new copy." + _SIGN),
+    "task_due": ("Visit or task due", "task", _TASK, "{task} on {task_date}",
+                 "Dear {contact_person},\n\nA reminder about {task} for your {service} on {task_date}.\n\n{pending_items}" + _SIGN),
+    "task_due_staff": ("Task reminder to staff", "task", _TASK, "Your task: {task} for {client} on {task_date}",
+                       "Hello {assignee},\n\n{task} for {client} ({service}) is on {task_date}.\n\n{pending_items}" + _SIGN),
+    "visit_scheduled": ("Visit scheduled", "task", _TASK, "Visit confirmed: {task} on {task_date}",
+                        "Dear {contact_person},\n\nYour visit for {service} ({task}) is confirmed for {task_date}." + _SIGN),
+    "visit_done": ("Visit done", "task", _TASK, "Visit completed: {task}",
+                   "Dear {contact_person},\n\nThe visit for your {service} ({task}) has been completed. Thank you." + _SIGN),
     "renewal_confirmed": ("Renewal confirmed", "confirmation",
                           (*_COMMON, "service", "subscription_number", "start_date", "expiry_date", "amount"),
                           "{service} renewed until {expiry_date}",
@@ -63,7 +73,7 @@ TEMPLATES = {
                 "is attached." + _SIGN),
 }
 RULE_TEMPLATES = {"renewal": ("upcoming_renewal", "final_reminder", "expired"), "payment": ("payment_due", "overdue"),
-                  "document": ("document_expiring",)}
+                  "document": ("document_expiring",), "task": ("task_due",)}
 
 _step = lambda days, code, who="primary": {"offsetDays": days, "template": code, "recipients": who}  # noqa: E731
 DEFAULT_RULES = {
@@ -71,6 +81,7 @@ DEFAULT_RULES = {
                                                _step(1, "expired")]),
     "payment": ("Standard payment reminders", [_step(-3, "payment_due"), _step(0, "payment_due"), _step(3, "overdue"), _step(7, "overdue")]),
     "document": ("Document expiry reminders", [_step(-30, "document_expiring", "staff"), _step(-14, "document_expiring", "staff")]),
+    "task": ("Visit and task reminders", [_step(-3, "task_due", "both"), _step(-1, "task_due", "both")]),
 }
 
 
@@ -134,6 +145,23 @@ _DOCUMENT_SQL = """SELECT d.id, d.client_id, d.subscription_id, d.title, d.expir
 def _document_values(doc: dict, company: str, today: str) -> dict:
     return {"client": doc["company_name"], "contact_person": doc["contact_person"] or doc["company_name"], "company": company,
             "document": doc["title"], "expiry_date": long_date(doc["expiry_date"]), "days": str(abs(diff_days(doc["expiry_date"], today)))}
+
+
+_TASK_SQL = """SELECT t.id, t.workspace_id, t.subscription_id, t.name, t.kind, t.status, t.due_date, t.checklist, s.client_id, s.status AS subscription_status,
+       c.company_name, c.contact_person, c.primary_email, c.status AS client_status, v.name AS service_name,
+       u.email AS staff_email, u.full_name AS staff_name
+  FROM service_tasks t JOIN client_subscriptions s ON s.id = t.subscription_id JOIN clients c ON c.id = s.client_id
+  JOIN services v ON v.id = s.service_id
+  LEFT JOIN workspace_members m ON m.workspace_id = t.workspace_id AND m.user_id = t.assigned_user_id AND m.status = 'active'
+  LEFT JOIN users u ON u.id = m.user_id"""
+_REMINDED_STATUSES = ("scheduled", "confirmed", "rescheduled")
+
+
+def _task_values(task: dict, company: str) -> dict:
+    pending = [c["name"] for c in task["checklist"]["items"] if not c["received"]]
+    return {"client": task["company_name"], "contact_person": task["contact_person"] or task["company_name"], "company": company,
+            "service": task["service_name"], "task": task["name"], "task_date": long_date(task["due_date"]),
+            "pending_items": f"Still needed: {', '.join(pending)}." if pending else "", "assignee": task["staff_name"] or "there"}
 
 
 # ------------------------------------------------------------------ the values behind the placeholders
@@ -232,6 +260,9 @@ def preview(ws, code: str, subject: str, body: str) -> dict:
     elif kind == "document":
         rows = query(f"{_DOCUMENT_SQL} AND d.workspace_id = $1 ORDER BY d.seq_no DESC LIMIT 1", [ws.id]).rows
         values = _document_values(rows[0], company, today_in(ws.timezone)) if rows else None
+    elif kind == "task":
+        rows = query(f"{_TASK_SQL} WHERE t.workspace_id = $1 ORDER BY t.created_at DESC LIMIT 1", [ws.id]).rows
+        values = _task_values(rows[0], company) if rows else None
     elif kind == "confirmation":
         rows = query(f"{_SUB_SQL} WHERE s.workspace_id = $1 AND s.status = 'active' AND s.expiry_date IS NOT NULL "
                      "ORDER BY s.seq_no DESC LIMIT 1", [ws.id]).rows
@@ -241,7 +272,8 @@ def preview(ws, code: str, subject: str, body: str) -> dict:
         values = {"client": "Sample Client", "contact_person": "Sample Person", "company": company, "service": "Sample service",
                   "subscription_number": "SUB-0001", "expiry_date": "31 December 2026", "days": "7", "invoice_number": "INV-2026-0001",
                   "due_date": "1 January 2027", "amount": "MYR 1,000.00", "balance": "MYR 1,000.00",
-                  "payment_instructions": "Payment details appear here.", "receipt_number": "RCP-2026-0001", "document": "Sample agreement", "start_date": "1 January 2027"}
+                  "payment_instructions": "Payment details appear here.", "receipt_number": "RCP-2026-0001", "document": "Sample agreement", "start_date": "1 January 2027",
+                  "task": "Sample visit", "task_date": "5 January 2027", "pending_items": "Still needed: Sample item.", "assignee": "Sample Staff"}
     return {"subject": email_content.fill(subject, values), "body": email_content.fill(body, values), "sample": not real}
 
 
@@ -313,10 +345,12 @@ def save_rule(ws, user, rule_id: Optional[str], body: dict) -> dict:
             if not found:
                 raise not_found("Rule not found")
             kind = found[0]["rule_type"]
-        if kind == "document" and not rule_id:
-            raise conflict("There is one document expiry rule. Edit it instead of adding another.")
-        if kind != "document" and any(s["recipients"] == "staff" for s in steps):
-            raise bad_request("Only document reminders can go to staff", {"steps": "Choose the client's email"})
+        if kind in ("document", "task") and not rule_id:
+            raise conflict(f"There is one {kind} reminder rule. Edit it instead of adding another.")
+        if kind not in ("document", "task") and any(s["recipients"] == "staff" for s in steps):
+            raise bad_request("Only document and task reminders can go to staff", {"steps": "Choose the client's email"})
+        if kind != "task" and any(s["recipients"] == "both" for s in steps):
+            raise bad_request("Only task reminders go to the client and staff together", {"steps": "Choose who gets it"})
         if any(s["template"] not in RULE_TEMPLATES[kind] for s in steps):
             raise bad_request(f"Choose a {kind} message for every reminder", {"steps": "Wrong message for this rule"})
         values = [ws.id, body["name"], body["sendTime"], body["skipWeekends"], {"items": steps}]
@@ -383,18 +417,18 @@ def _recipients(db, client_id, primary_email, who: str) -> list[str]:
 
 
 def _queue(db, *, workspace_id, client_id, code, message, recipients, key, subscription_id, invoice_id, anchor, user_id=None,
-           audience="client", document_id=None, template="subscription_reminder") -> int:
+           audience="client", document_id=None, template="subscription_reminder", task_id=None) -> int:
     now = datetime.now(timezone.utc)
     queued = 0
     for addr in recipients:
         queued += db.query(
             """INSERT INTO client_notification_logs(workspace_id, client_id, template, message_code, recipient_email, subject, body_text,
                   dedupe_key, origin, triggered_by, subscription_id, invoice_id, anchor_date, scheduled_for, next_attempt_at,
-                  audience, document_id)
-               VALUES ($1,$2,$16,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13,$14,$15)
+                  audience, document_id, task_id)
+               VALUES ($1,$2,$16,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13,$14,$15,$17)
                ON CONFLICT (dedupe_key) DO NOTHING""",
             [workspace_id, client_id, code, addr, message["subject"], message["text"], f"{key}:{addr}", "manual" if user_id else "schedule",
-             user_id, subscription_id, invoice_id, anchor, now, audience, document_id, template]).rowcount
+             user_id, subscription_id, invoice_id, anchor, now, audience, document_id, template, task_id]).rowcount
     return queued
 
 
@@ -458,7 +492,58 @@ def _queue_workspace(db, ws_row: dict, now: datetime) -> int:
                          message=render(db, workspace_id, step["template"], make[kind]()), recipients=to, key=key,
                          subscription_id=subscription_id, invoice_id=invoice_id, anchor=anchor,
                          audience="internal" if internal else "client", document_id=document_id)
+    return queued + _queue_tasks(db, workspace_id, today, earliest, clock, defaults.get("task"), consent, company, gap)
+
+
+def _queue_tasks(db, workspace_id, today: str, earliest: str, clock: str, rule: Optional[dict], consent: dict, company: str, gap: int) -> int:
+    """Reminders before a visit or task. The client's copy follows their opt-out and the message gap; ours does not."""
+    if not rule or clock < rule["send_time"]:
+        return 0
+    queued = 0
+    tasks = db.query(f"{_TASK_SQL} WHERE t.workspace_id = $1 AND t.status = ANY($2::text[]) AND s.status = 'active' AND c.status = 'active' "
+                     "ORDER BY t.due_date", [workspace_id, list(_REMINDED_STATUSES)]).rows
+    for task in tasks:
+        anchor = str(task["due_date"])
+        due = [s for s in rule["steps"]["items"] if earliest <= _send_day(anchor, s["offsetDays"], rule["skip_weekends"]) <= today
+               and (s["offsetDays"] > 0 or today <= anchor)]   # a "before" reminder is useless after the day
+        if not due:
+            continue
+        step = max(due, key=lambda s: s["offsetDays"])
+        who = step["recipients"]
+        for audience in ("client", "internal"):
+            if audience == "internal":
+                if who not in ("staff", "both") or not task["staff_email"]:
+                    continue
+                code, to = "task_due_staff", [str(task["staff_email"]).lower()]
+            else:
+                if who == "staff" or not client_email_allowed(db, task["client_id"], consent):
+                    continue
+                code, to = "task_due", _recipients(db, task["client_id"], task["primary_email"], "all" if who == "all" else "primary")
+            key = f"subrem:{task['id']}:task-{audience}:{step['offsetDays']}:{anchor}"
+            if db.query("SELECT 1 FROM client_notification_logs WHERE dedupe_key LIKE $1 LIMIT 1", [key + ":%"]).rowcount:
+                continue
+            if audience == "client" and _recently_reminded(db, task["client_id"], gap):
+                continue
+            queued += _queue(db, workspace_id=workspace_id, client_id=task["client_id"], code=code,
+                             message=render(db, workspace_id, code, _task_values(task, company)), recipients=to, key=key,
+                             subscription_id=task["subscription_id"], invoice_id=None, anchor=anchor, audience=audience, task_id=task["id"])
     return queued
+
+
+def queue_visit_update(db, workspace_id, task_id, status: str) -> int:
+    """Tells the client that a visit was confirmed or completed. Only while automatic reminders are switched on."""
+    code = {"confirmed": "visit_scheduled", "done": "visit_done"}.get(status)
+    if not code or not _settings(db, workspace_id)["enabled"]:
+        return 0
+    rows = db.query(f"{_TASK_SQL} WHERE t.workspace_id = $1 AND t.id = $2 AND t.kind = 'visit'", [workspace_id, task_id]).rows
+    if not rows or rows[0]["client_status"] != "active" or not client_email_allowed(db, rows[0]["client_id"], client_settings(db, workspace_id)):
+        return 0
+    task = rows[0]
+    return _queue(db, workspace_id=workspace_id, client_id=task["client_id"], code=code,
+                  message=render(db, workspace_id, code, _task_values(task, _company(db, workspace_id)[0])),
+                  recipients=_recipients(db, task["client_id"], task["primary_email"], "primary"),
+                  key=f"visit:{task_id}:{status}:{task['due_date']}", subscription_id=task["subscription_id"], invoice_id=None,
+                  anchor=task["due_date"], task_id=task_id)
 
 
 def queue_due(now: Optional[datetime] = None, workspace_id=None) -> int:
@@ -523,6 +608,13 @@ def stop_reason(db, n: dict) -> Optional[str]:
         return "client email notifications are off"
     if n["origin"] == "schedule" and not _settings(db, n["workspace_id"])["enabled"]:
         return "automatic reminders are off"
+    if n.get("task_id"):
+        task = db.query("SELECT t.status, t.due_date, s.status AS subscription_status FROM service_tasks t "
+                        "JOIN client_subscriptions s ON s.id = t.subscription_id WHERE t.id = $1", [n["task_id"]]).rows
+        wanted = {"visit_scheduled": ("confirmed",), "visit_done": ("done",)}.get(n["message_code"], _REMINDED_STATUSES)
+        if not task or task[0]["status"] not in wanted or str(task[0]["due_date"]) != str(n["anchor_date"]):
+            return "task changed"
+        return "subscription not active" if n["message_code"] != "visit_done" and task[0]["subscription_status"] != "active" else None
     if n.get("document_id"):
         doc = db.query("SELECT expiry_date FROM client_documents WHERE id = $1 AND deleted_at IS NULL", [n["document_id"]]).rows
         return None if doc and str(doc[0]["expiry_date"]) == str(n["anchor_date"]) else "document changed or removed"
@@ -579,6 +671,14 @@ def for_subscription(ws, subscription_id) -> dict:
                                      "template": step["template"], "templateName": TEMPLATES[step["template"]][0], "invoiceId": invoice_id,
                                      "invoiceNumber": number, "needsInvoice": kind == "payment" and not number,
                                      "skipped": _skipped(pool, subscription_id, kind, step["offsetDays"], anchor)})
+        task_rule = defaults.get("task")
+        for task in query(f"{_TASK_SQL} WHERE t.subscription_id = $1 AND t.status = ANY($2::text[])", [subscription_id, list(_REMINDED_STATUSES)]).rows:
+            for step in task_rule["steps"]["items"] if task_rule else []:
+                day = _send_day(str(task["due_date"]), step["offsetDays"], task_rule["skip_weekends"])
+                if day >= today:
+                    upcoming.append({"type": "task", "sendDate": day, "anchorDate": task["due_date"], "offsetDays": step["offsetDays"],
+                                     "template": step["template"], "templateName": f"{task['name']} reminder", "invoiceId": None,
+                                     "invoiceNumber": None, "needsInvoice": False, "skipped": False, "taskId": task["id"]})
     upcoming.sort(key=lambda u: (u["sendDate"], u["type"]))
     return {"enabled": _settings(pool, ws.id)["enabled"], "renewalRuleId": sub["own_renewal"], "paymentRuleId": sub["own_payment"],
             "rules": [{"id": r["id"], "name": r["name"], "type": r["rule_type"]} for r in rules.values()], "upcoming": upcoming[:8]}

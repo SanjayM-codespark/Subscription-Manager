@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.schemas.invoices import IsoDate, Uuid
 
-Code = Literal["upcoming_renewal", "final_reminder", "expired", "payment_due", "overdue", "document_expiring"]
+Code = Literal["upcoming_renewal", "final_reminder", "expired", "payment_due", "overdue", "document_expiring", "task_due"]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 Time = Annotated[str, StringConstraints(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
 
@@ -24,12 +24,12 @@ class SettingsBody(_Strict):
 class StepIn(_Strict):
     offsetDays: Annotated[int, Field(ge=-365, le=365)]
     template: Code
-    recipients: Literal["primary", "all", "staff"] = "primary"
+    recipients: Literal["primary", "all", "staff", "both"] = "primary"
 
 
 class RuleBody(_Strict):
     name: Name
-    type: Literal["renewal", "payment", "document"]
+    type: Literal["renewal", "payment", "document", "task"]
     sendTime: Time = "09:00"
     skipWeekends: bool = True
     steps: Annotated[list[StepIn], Field(max_length=12)]

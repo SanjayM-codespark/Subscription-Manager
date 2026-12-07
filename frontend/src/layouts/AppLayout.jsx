@@ -31,6 +31,7 @@ export function Sidebar({ open, onNavigate }) {
             {link('/app/business/clients', 'Clients', 'clients')}
             {can('catalogue.read') && link('/app/business/catalogue', 'Service Catalogue', 'categories')}
             {link('/app/business/subscriptions', 'Client Subscriptions', 'renew')}
+            {can('tasks.read') && link('/app/business/tasks', 'Service Tasks', 'calendar')}
             {can('legacy.read') && link('/app/business/services', 'Client Services', 'services')}
             {can('legacy.read') && link('/app/business/renewals', 'Renewals', 'renew')}
             {can('legacy.read') && link('/app/business/calendar', 'Renewal Calendar', 'calendar')}

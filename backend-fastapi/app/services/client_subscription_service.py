@@ -12,6 +12,7 @@ from app.core.errors import bad_request, conflict, not_found
 from app.database.session import pool, with_tx
 from app.services import billing_schedule_service as schedule
 from app.services import invoice_service
+from app.services import service_task_service as tasks
 from app.services.billing_schedule_service import CYCLE_MONTHS, term_expiry
 from app.services.client_schedule import client_settings
 from app.services.clients_common import assert_in_workspace, log_activity
@@ -223,6 +224,7 @@ def create(ws, user, d: dict) -> dict:
         id_ = db.query(f"INSERT INTO client_subscriptions({','.join(values)}, activated_at) VALUES ({marks}, {activated}) RETURNING id",
                        list(values.values())).rows[0]["id"]
         schedule.sync(db, id_, today_in(ws.timezone))   # does nothing for a draft
+        tasks.sync(db, id_, today_in(ws.timezone))
         log_activity(db, workspace_id=ws.id, client_id=d["clientId"], actor_id=user.id, action="client_subscription.created",
                      details={"id": id_, "service": service["name"], "status": values["status"]})
         return get_one(ws, id_, db)
@@ -277,6 +279,7 @@ def update(ws, user, id_, d: dict) -> dict:
         sets = ",".join(f"{c} = ${i}" for i, c in enumerate(values, start=2))
         db.query(f"UPDATE client_subscriptions SET {sets} WHERE id = $1", [id_, *values.values()])
         schedule.sync(db, id_, today_in(ws.timezone))
+        tasks.sync(db, id_, today_in(ws.timezone))
         if changes:
             log_activity(db, workspace_id=ws.id, client_id=old["client_id"], actor_id=user.id, action="client_subscription.updated",
                          details={"id": id_, "changes": changes})
@@ -294,6 +297,7 @@ def activate(ws, user, id_) -> dict:
             raise conflict("This service is switched off")
         db.query("UPDATE client_subscriptions SET status = 'active', activated_at = now() WHERE id = $1", [id_])
         schedule.sync(db, id_, today_in(ws.timezone))
+        tasks.sync(db, id_, today_in(ws.timezone))
         log_activity(db, workspace_id=ws.id, client_id=old["client_id"], actor_id=user.id, action="client_subscription.activated",
                      details={"id": id_})
         return get_one(ws, id_, db)
@@ -315,6 +319,7 @@ def cancel(ws, user, id_, reason: str, effective: Optional[str]) -> dict:
                  "AND template = 'renewal_confirmation'", [id_])
         invoice_service.discard_drafts_from(db, ws.id, user.id, id_, day)
         schedule.void_from(db, id_, day)
+        tasks.cancel_between(db, id_, day)
         log_activity(db, workspace_id=ws.id, client_id=old["client_id"], actor_id=user.id, action="client_subscription.cancelled",
                      details={"id": id_, "reason": reason, "effectiveDate": day})
         return get_one(ws, id_, db)

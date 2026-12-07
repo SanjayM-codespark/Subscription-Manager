@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends
 
 from app.api.routes import (auth, billing, catalogue, categories, client_subscriptions, clients, invoices, notifications, onboarding, payments, platform_admin, public,
                             renewals, reports, subscription_reminders, workspaces)
-from app.api.routes import client_documents, client_import, flow_reports, insights
+from app.api.routes import client_documents, client_import, digest, flow_reports, insights, service_tasks
 from app.middleware.rate_limit import api_limiter
 
 api_router = APIRouter(prefix="/api/v1", dependencies=[Depends(api_limiter)])
@@ -25,6 +25,8 @@ api_router.include_router(client_documents.router)
 api_router.include_router(insights.router)
 api_router.include_router(flow_reports.router)
 api_router.include_router(client_import.router)
+api_router.include_router(service_tasks.router)
+api_router.include_router(digest.router)
 for _r in notifications.extra_routers:      # devices, reminder rules / preferences (workspace-scoped)
     if _r.prefix.startswith("/workspaces"):
         api_router.include_router(_r)

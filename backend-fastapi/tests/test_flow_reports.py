@@ -29,7 +29,7 @@ def as_dicts(report):
 def test_every_report_runs_and_exports(app):
     owner, base, sub, schedule, api, run = setup(app)
     keys = [r["key"] for r in owner.get(api).data]
-    assert len(keys) == 13
+    assert len(keys) == 14
     for key in keys:
         extra = {"clientId": sub["clientId"]} if key == "statement" else {}
         report = run(key, **extra)

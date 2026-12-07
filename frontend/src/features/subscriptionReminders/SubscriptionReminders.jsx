@@ -38,13 +38,13 @@ export function SubscriptionReminders({ subscriptionId }) {
                 {ruleSelect('renewal', 'renewalRuleId', 'Renewal rule')}
                 {ruleSelect('payment', 'paymentRuleId', 'Payment rule')}
               </div>
-              <DataTable caption="Upcoming reminders" rows={data.upcoming.map((u) => ({ ...u, id: `${u.type}-${u.anchorDate}-${u.offsetDays}` }))} showId={false}
+              <DataTable caption="Upcoming reminders" rows={data.upcoming.map((u) => ({ ...u, id: `${u.type}-${u.taskId ?? ''}${u.anchorDate}-${u.offsetDays}` }))} showId={false}
                 empty={<EmptyState icon="reminders" title="No upcoming reminders" />}
                 columns={[
                   { key: 'd', header: 'Send date', render: (u) => formatDate(u.sendDate) },
-                  { key: 'm', header: 'Message', render: (u) => <>{u.templateName}<div className="muted">{u.type === 'renewal' ? `Expiry ${formatDate(u.anchorDate)}` : `Due ${formatDate(u.anchorDate)}${u.invoiceNumber ? ` · ${u.invoiceNumber}` : ''}`}</div></> },
+                  { key: 'm', header: 'Message', render: (u) => <>{u.templateName}<div className="muted">{u.type === 'task' ? `Task on ${formatDate(u.anchorDate)}` : u.type === 'renewal' ? `Expiry ${formatDate(u.anchorDate)}` : `Due ${formatDate(u.anchorDate)}${u.invoiceNumber ? ` · ${u.invoiceNumber}` : ''}`}</div></> },
                   { key: 's', header: 'Status', render: (u) => (u.skipped ? <Badge tone="neutral">Skipped</Badge> : u.needsInvoice ? <Badge tone="warn">Needs an invoice</Badge> : <Badge tone="info">Planned</Badge>) },
-                  { key: 'a', header: 'Actions', render: (u) => write && (
+                  { key: 'a', header: 'Actions', render: (u) => write && u.type !== 'task' && (
                     <Button size="sm" variant="secondary" onClick={() => run(() => api.skip(workspace.id, subscriptionId, { type: u.type, offsetDays: u.offsetDays, anchorDate: u.anchorDate, skipped: !u.skipped }))}>
                       {u.skipped ? 'Restore' : 'Skip'}
                     </Button>

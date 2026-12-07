@@ -3,7 +3,6 @@
 Every report returns the same shape, so one screen and one exporter serve all of them:
   {key, title, columns: [{key, label, type}], rows: [[...]], totals: [...] | None, note}
 Column types: text, date, month, money, number, percent. Money is in the company's default currency only.
-Service tasks are not built yet, so the task report is not here.
 """
 from __future__ import annotations
 
@@ -334,6 +333,27 @@ def missing_documents(ws, f, today):
             col("expired", "Expired")], rows, "Current subscriptions without all the documents their service requires."
 
 
+def task_report(ws, f, today):
+    start, end = f.get("from") or today[:8] + "01", f.get("to") or add_days(add_months(today[:8] + "01", 1), -1)
+    found = query(
+        f"""SELECT t.due_date, t.name, t.kind, t.status, c.company_name, v.name AS service_name, s.seq_no, u.full_name
+              FROM service_tasks t JOIN client_subscriptions s ON s.id = t.subscription_id JOIN clients c ON c.id = s.client_id
+              JOIN services v ON v.id = s.service_id LEFT JOIN users u ON u.id = t.assigned_user_id
+             WHERE t.workspace_id = $1 AND t.due_date >= $2::date AND t.due_date <= $3::date
+               AND ($4::uuid IS NULL OR s.service_id = $4) AND ($5::uuid IS NULL OR t.assigned_user_id = $5)
+             ORDER BY t.due_date, lower(c.company_name) LIMIT {LIMIT}""", [ws.id, start, end, f.get("serviceId"), f.get("staffId")]).rows
+
+    def state(r):
+        if r["status"] in ("scheduled", "confirmed", "in_progress", "rescheduled") and r["due_date"] < today:
+            return "Overdue"
+        return r["status"].replace("_", " ").capitalize()
+
+    rows = [[r["due_date"], r["company_name"], r["service_name"], number_of(r["seq_no"]), r["name"], r["kind"].capitalize(),
+             r["full_name"], state(r)] for r in found]
+    return [col("date", "Date", "date"), col("client", "Client"), col("service", "Service"), col("sub", "Subscription"), col("task", "Task"),
+            col("kind", "Type"), col("assignee", "Assigned to"), col("status", "Status")], rows, f"Tasks dated {start} to {end}."
+
+
 # ------------------------------------------------------------------ messages
 def reminder_delivery(ws, f, today):
     start, end = f.get("from") or add_days(today, -30), f.get("to") or today
@@ -366,6 +386,7 @@ REPORTS = {
     "contract-value": ("Contract value", "Value of current contracts", ("serviceId", "clientId", "staffId"), contract_value),
     "revenue": ("Revenue by service or staff", "Billed and collected", ("from", "to", "groupBy"), revenue),
     "statement": ("Client statement", "Invoices, payments and balance of one client", ("clientId", "from", "to"), statement),
+    "tasks": ("Task report", "Visits and compliance tasks by status and person", ("from", "to", "serviceId", "staffId"), task_report),
     "reminder-delivery": ("Reminder delivery", "Emails by result", ("from", "to"), reminder_delivery),
     "missing-documents": ("Missing documents", "Required documents not uploaded", ("serviceId", "clientId"), missing_documents),
 }

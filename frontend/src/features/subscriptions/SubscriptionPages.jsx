@@ -1,3 +1,4 @@
+import { TasksPanel } from '../serviceTasks/TasksPanel.jsx';
 import { SubscriptionReminders } from '../subscriptionReminders/SubscriptionReminders.jsx';
 import { DocumentsPanel } from '../clientDocuments/DocumentsPanel.jsx';
 import { RenewalActions } from './RenewalActions.jsx';
@@ -139,6 +140,7 @@ export function SubscriptionDetailPage() {
           )}
           <SubscriptionReminders subscriptionId={subscriptionId} />
           <DocumentsPanel clientId={s.clientId} subscriptionId={subscriptionId} />
+          {can('tasks.read') && <TasksPanel subscriptionId={subscriptionId} status={s.status} />}
           <BillingSchedule subscription={s} />
           {cancelling && (
             <Modal title="Cancel subscription" onClose={() => setCancelling(null)} footer={(

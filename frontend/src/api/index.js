@@ -179,6 +179,12 @@ export const business = {
 };
 
 /** Invoice Management (company workspaces): invoices for client renewals, their PDFs, emails and payments. */
+export const dailyDigest = {
+  get: (id) => http.get(`${ws(id)}/daily-digest`).then(unwrap),
+  save: (id, b) => http.put(`${ws(id)}/daily-digest`, b).then(unwrap),
+  sendToMe: (id) => http.post(`${ws(id)}/daily-digest/send-to-me`).then(unwrap),
+};
+
 const subRem = (id) => `${ws(id)}/subscription-reminders`;
 export const subscriptionReminders = {
   overview: (id) => http.get(subRem(id)).then(unwrap),
@@ -231,6 +237,16 @@ export const clientImport = {
   send: (id, file, p) => http.post(imports(id), file, { params: clean({ ...p, fileName: file.name }), headers: { 'Content-Type': 'application/octet-stream' } }).then(unwrap),
   template: (id) => http.get(`${imports(id)}/template`, { responseType: 'blob' }).then((r) => r.data),
   export: (id) => http.get(`${imports(id)}/export`, { responseType: 'blob' }).then((r) => r.data),
+};
+
+const tasksBase = (id) => `${ws(id)}/service-tasks`;
+export const serviceTasks = {
+  list: (id, p) => http.get(tasksBase(id), { params: clean(p) }).then(unwrap),
+  create: (id, b) => http.post(tasksBase(id), b).then(unwrap),
+  update: (id, tid, b) => http.patch(`${tasksBase(id)}/${tid}`, b).then(unwrap),
+  generate: (id, subscriptionId) => http.post(`${tasksBase(id)}/generate`, { subscriptionId }).then(unwrap),
+  schedule: (id, sid) => http.get(`${ws(id)}/catalogue-services/${sid}/task-schedule`).then(unwrap),
+  saveSchedule: (id, sid, items) => http.put(`${ws(id)}/catalogue-services/${sid}/task-schedule`, { items }).then(unwrap),
 };
 
 export const clientPayments = {

@@ -1,3 +1,4 @@
+import { DigestCard } from '../dailyDigest/DigestCard.jsx';
 import { useState } from 'react';
 import { subscriptionReminders as api } from '../../api/index.js';
 import { apiError } from '../../api/client.js';
@@ -12,9 +13,10 @@ const MESSAGES = {
   renewal: [['upcoming_renewal', 'Upcoming renewal'], ['final_reminder', 'Final reminder'], ['expired', 'Expired']],
   payment: [['payment_due', 'Payment due'], ['overdue', 'Overdue']],
   document: [['document_expiring', 'Document expiring']],
+  task: [['task_due', 'Visit or task due']],
 };
-const ANCHOR = { renewal: 'expiry', payment: 'due date', document: 'document expiry' };
-const RULE_KIND = { renewal: 'Renewal', payment: 'Payment', document: 'Document' };
+const ANCHOR = { renewal: 'expiry', payment: 'due date', document: 'document expiry', task: 'task date' };
+const RULE_KIND = { renewal: 'Renewal', payment: 'Payment', document: 'Document', task: 'Task' };
 const messageName = (code) => Object.values(MESSAGES).flat().find(([k]) => k === code)?.[1] ?? code;
 
 export function stepText(step, type) {
@@ -50,6 +52,8 @@ export function ReminderRulesPage() {
               </label>
               <p className="muted">{data.settings.enabled ? `On. At least ${data.settings.minGapHours} hours between two reminders to the same client.` : 'Off. Nothing is sent automatically; you can still send a reminder by hand.'}</p>
             </Card>
+
+            <DigestCard />
 
             <Card icon="calendar" title="Rules" pad={false}>
               {manage && (
@@ -151,6 +155,7 @@ export function RuleModal({ rule, onClose, onDone }) {
             <option value="renewal">Renewal (before the expiry date)</option>
             <option value="payment">Payment (around the invoice due date)</option>
             {v.type === 'document' && <option value="document">Document (before it expires)</option>}
+            {v.type === 'task' && <option value="task">Task (before the visit or task date)</option>}
           </Field>
           <Field label="Send time" type="time" value={v.sendTime} onChange={(e) => set({ sendTime: e.target.value })} />
           <label className="checkbox"><input type="checkbox" checked={v.skipWeekends} onChange={(e) => set({ skipWeekends: e.target.checked })} />Move weekend sends to Monday</label>
@@ -169,12 +174,13 @@ export function RuleModal({ rule, onClose, onDone }) {
             <Field label="Send to" as="select" value={s.recipients} onChange={(e) => setStep(i, { recipients: e.target.value })}>
               <option value="primary">Primary email</option>
               <option value="all">Primary email and contacts</option>
-              {v.type === 'document' && <option value="staff">Our assigned staff</option>}
+              {['document', 'task'].includes(v.type) && <option value="staff">Our assigned staff</option>}
+              {v.type === 'task' && <option value="both">Client and assigned staff</option>}
             </Field>
             <Button type="button" variant="secondary" onClick={() => set({ steps: v.steps.filter((_, n) => n !== i) })}>Remove reminder {i + 1}</Button>
           </fieldset>
         ))}
-        {v.steps.length < 12 && <Button type="button" variant="secondary" icon="add" onClick={() => set({ steps: [...v.steps, { days: '7', when: 'before', template: MESSAGES[v.type][0][0], recipients: v.type === 'document' ? 'staff' : 'primary' }] })}>Add reminder</Button>}
+        {v.steps.length < 12 && <Button type="button" variant="secondary" icon="add" onClick={() => set({ steps: [...v.steps, { days: '7', when: 'before', template: MESSAGES[v.type][0][0], recipients: v.type === 'document' ? 'staff' : v.type === 'task' ? 'both' : 'primary' }] })}>Add reminder</Button>}
       </form>
     </Modal>
   );

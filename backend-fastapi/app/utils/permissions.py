@@ -29,6 +29,9 @@ _MAP = {
     "invoices.read": [*_WIDE, "staff"], "invoices.write": [*_OAM, "accounts"], "invoices.manage": _OA,
     "reminder_rules.read": [*_OAM, "member"], "reminder_rules.manage": _OAM,
     "reminders.send": [*_OAM, "staff", "accounts"],
+    # visits and compliance tasks: Staff and Technicians only their own (see service_task_service)
+    "tasks.read": [*_OAM, "member", "staff", "technician", "viewer"],
+    "tasks.update": [*_OAM, "staff", "technician"], "tasks.manage": [*_OAM, "staff"],
     # subscription dashboard and reports; not yet narrowed to own records, so staff do not have it
     "insights.read": _WIDE,
 }

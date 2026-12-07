@@ -13,6 +13,7 @@ from app.core.errors import AppError, bad_request, conflict
 from app.core.logging import logger
 from app.database.session import query, sqlstate, with_tx
 from app.services import billing_schedule_service as schedule
+from app.services import service_task_service as tasks
 from app.services import client_subscription_service as subs
 from app.services import invoice_service, subscription_reminder_service
 from app.services.clients_common import log_activity
@@ -55,6 +56,7 @@ def _insert_term(db, ws_id, timezone, old: dict, d: dict, user_id) -> str:
     new_id = db.query(f"INSERT INTO client_subscriptions({','.join(values)}, activated_at) VALUES ({marks}, now()) RETURNING id",
                       list(values.values())).rows[0]["id"]
     schedule.sync(db, new_id, today_in(timezone))
+    tasks.sync(db, new_id, today_in(timezone))
     # reminders about the old term are no longer true
     db.query("""UPDATE client_notification_logs SET status = 'cancelled'
                  WHERE subscription_id = $1 AND status = 'pending' AND invoice_id IS NULL AND template = 'subscription_reminder'""", [old["id"]])
@@ -157,7 +159,9 @@ def resume(ws, user, id_, extend: bool) -> dict:
             db.query("""UPDATE billing_schedules SET status = 'void'
                          WHERE subscription_id = $1 AND status = 'scheduled' AND period_start >= $2 AND period_start < $3""",
                      [id_, old["suspended_from"], today])
+            tasks.cancel_between(db, id_, old["suspended_from"], today)
         schedule.sync(db, id_, today)
+        tasks.sync(db, id_, today)
         log_activity(db, workspace_id=ws.id, client_id=old["client_id"], actor_id=user.id, action="client_subscription.resumed",
                      details={"id": id_, "days": days, "extended": bool(extend and days)})
         return subs.get_one(ws, id_, db)

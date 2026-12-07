@@ -202,6 +202,8 @@ def remove_member(workspace, actor, target_user_id, ip, reassign_to=None) -> Non
         if reassign_to == target_user_id:
             raise bad_request("Validation failed", {"reassignTo": "Choose someone else"})
         assert_member(db, workspace.id, reassign_to, "reassignTo")
+        db.query("UPDATE service_tasks SET assigned_user_id = $3 WHERE workspace_id = $1 AND assigned_user_id = $2 "
+                 "AND status IN ('scheduled','confirmed','in_progress','rescheduled')", [workspace.id, target_user_id, reassign_to])
         for table in ("clients", "client_subscriptions"):
             db.query(f"UPDATE {table} SET assigned_user_id = $3 WHERE workspace_id = $1 AND assigned_user_id = $2",
                      [workspace.id, target_user_id, reassign_to])

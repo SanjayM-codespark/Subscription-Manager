@@ -1,3 +1,4 @@
+import { TaskScheduleCard } from '../serviceTasks/TaskScheduleCard.jsx';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { business } from '../../api/index.js';
@@ -73,6 +74,7 @@ export function CatalogueFormPage() {
     <>
       <PageHeader icon={serviceId ? 'edit' : 'add'} title={serviceId ? 'Edit catalogue service' : 'Add catalogue service'} />
       <Async state={state}>{({ service, categories }) => <CatalogueForm initial={service} categories={categories} />}</Async>
+      {serviceId && <TaskScheduleCard serviceId={serviceId} />}
     </>
   );
 }
@@ -197,7 +199,7 @@ function CatalogueForm({ initial, categories }) {
         </div>
       </Card>
       <Card icon="attach" title="Required documents">
-        <p className="muted">Subscriptions with a missing document will be flagged once documents are built.</p>
+        <p className="muted">Subscriptions with a missing document are flagged.</p>
         {errors.documents && <div className="form-error" role="alert">{errors.documents}</div>}
         <div className="stack">
           {v.documents.map((d, i) => (

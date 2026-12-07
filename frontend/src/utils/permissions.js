@@ -33,6 +33,9 @@ const MAP = {
   'reminder_rules.read': [...OAM, 'member'],
   'reminder_rules.manage': OAM,
   'reminders.send': [...OAM, 'staff', 'accounts'],
+  'tasks.read': [...OAM, 'member', 'staff', 'technician', 'viewer'],
+  'tasks.update': [...OAM, 'staff', 'technician'],
+  'tasks.manage': [...OAM, 'staff'],
   'insights.read': WIDE,
 };
 

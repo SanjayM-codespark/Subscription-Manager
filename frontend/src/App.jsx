@@ -10,6 +10,7 @@ import { DashboardPage } from './features/dashboard/DashboardPage.jsx';
 import { SubscriptionDashboardPage } from './features/insights/SubscriptionDashboardPage.jsx';
 import { SubscriptionReportsPage } from './features/flowReports/SubscriptionReportsPage.jsx';
 import { ClientImportPage } from './features/clientImport/ClientImportPage.jsx';
+import { ServiceTasksPage } from './features/serviceTasks/ServiceTasksPage.jsx';
 import { BusinessDashboard, ClientDashboardPage } from './features/clients/BusinessDashboard.jsx';
 import { GettingStartedPage } from './pages/GettingStarted.jsx';
 import { ClientFormPage, ClientProfilePage, ClientsPage } from './features/clients/ClientsPages.jsx';
@@ -74,6 +75,7 @@ export default function App() {
           <Route path="business" element={<RequireAccess company><Outlet /></RequireAccess>}>
             <Route index element={<BusinessDashboard />} />
             <Route path="clients" element={<ClientsPage />} />
+            <Route path="tasks" element={<ServiceTasksPage />} />
             <Route path="clients/import" element={<RequireAccess permission="clients.import"><ClientImportPage /></RequireAccess>} />
             <Route path="clients/new" element={<RequireAccess permission="clients.write"><ClientFormPage /></RequireAccess>} />
             <Route path="clients/:clientId" element={<ClientProfilePage />} />
