@@ -104,7 +104,7 @@ export function TrialCard({ subscription: s, notices = [], onChanged }) {
         {notices.length > 0 && <div><Button variant="secondary" size="sm" onClick={dismiss}>Dismiss</Button></div>}
         {live && t.warning && <p className="form-notice form-notice-warn" role="alert"><Icon name="warning" />Only {t.remainingDays} day{t.remainingDays === 1 ? '' : 's'} left in your free trial. Upgrade to keep your plan without interruption.</p>}
         {grace && <p className="form-notice form-notice-warn" role="alert"><Icon name="warning" />Your free trial has ended. You still have full access until {formatDayInZone(t.graceEndsAt, tz)}. Upgrade to keep going.</p>}
-        {ended && !t.onHold && <p className="form-error" role="alert">Your free trial ended on {formatDayInZone(t.endsAt, tz)}. Your data is safe and can be viewed, but nothing can be added or changed and reminders are paused until you upgrade.</p>}
+        {ended && !t.onHold && <p className="form-error" role="alert">{t.status === 'cancelled' ? 'Your free trial was cancelled.' : `Your free trial ended on ${formatDayInZone(t.endsAt, tz)}.`} Your data is safe and can be viewed, but nothing can be added or changed and reminders are paused until you upgrade.</p>}
         {t.onHold && <p className="form-error" role="alert">This trial was stopped by our team, so it cannot be upgraded here. Please contact support.</p>}
         {live && (
           <div className="trial-meter" role="progressbar" aria-label="Trial days remaining" aria-valuemin={0} aria-valuemax={t.daysTotal} aria-valuenow={t.remainingDays}>

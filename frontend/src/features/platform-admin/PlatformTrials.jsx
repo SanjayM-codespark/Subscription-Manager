@@ -74,7 +74,8 @@ export function PlatformTrials() {
 const ACTIONS = {
   extend: { title: 'Extend trial', label: 'Extend trial', icon: 'add', text: 'Adds days to the trial. An ended trial restarts from today and regains access. The reason is saved in the audit log.' },
   suspend: { title: 'Suspend trial', label: 'Suspend trial', icon: 'lock', danger: true, text: 'Stops access and reminders now. The customer cannot lift a suspension by paying. The reason is saved in the audit log.' },
-  cancel: { title: 'Cancel trial', label: 'Cancel trial', icon: 'cancel', danger: true, text: 'Ends the trial for good. The customer cannot upgrade it by paying. Their data is kept. The reason is saved in the audit log.' },
+  cancel: { title: 'Cancel trial', label: 'Cancel trial', icon: 'cancel', danger: true, text: 'Ends the trial. The customer cannot upgrade by paying unless you later allow it. Their data is kept. The reason is saved in the audit log.' },
+  allow_upgrade: { title: 'Allow upgrade', label: 'Allow upgrade', icon: 'card', text: 'Lets this customer pay for a plan again. The free trial does not restart, and access returns only after payment. The reason is saved in the audit log.' },
   resume: { title: 'Resume trial', label: 'Resume trial', icon: 'retry', text: 'Lifts the suspension. The trial continues if time remains. The reason is saved in the audit log.' },
 };
 
@@ -140,6 +141,7 @@ export function TrialAdminCard({ id, trial: t, onChanged }) {
               {canExtend && <Button variant="secondary" icon="add" onClick={() => setDialog('extend')}>Extend trial</Button>}
               {t.storedStatus === 'suspended' && t.onHold && <Button variant="secondary" icon="retry" onClick={() => setDialog('resume')}>Resume trial</Button>}
               {['trialing', 'grace_period', 'expired'].includes(t.storedStatus) && <Button variant="secondary" icon="lock" onClick={() => setDialog('suspend')}>Suspend</Button>}
+              {t.storedStatus === 'cancelled' && t.onHold && <Button variant="secondary" icon="card" onClick={() => setDialog('allow_upgrade')}>Allow upgrade</Button>}
               {t.storedStatus !== 'cancelled' && <Button variant="secondary" icon="cancel" onClick={() => setDialog('cancel')}>Cancel trial</Button>}
             </div>
           )}

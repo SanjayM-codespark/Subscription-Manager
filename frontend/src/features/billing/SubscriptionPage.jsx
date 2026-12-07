@@ -20,7 +20,7 @@ const EVENT_LABEL = {
   activated: 'Subscription started', renewed: 'Renewed', plan_changed: 'Plan changed', cancelled: 'Cancelled', resumed: 'Cancellation undone',
   past_due: 'Term ended (grace period)', expired: 'Expired', granted: 'Granted by the platform team', refund: 'Refund',
   trial_started: 'Free trial started', trial_grace: 'Trial ended (grace period)', trial_expired: 'Trial expired', trial_converted: 'Upgraded from free trial',
-  trial_extended: 'Trial extended', trial_suspend: 'Trial suspended', trial_resume: 'Trial resumed', trial_cancel: 'Trial cancelled', trial_denied: 'Free trial not available',
+  trial_extended: 'Trial extended', trial_suspend: 'Trial suspended', trial_resume: 'Trial resumed', trial_cancel: 'Trial cancelled', trial_allow_upgrade: 'Upgrade allowed by our team', trial_denied: 'Free trial not available',
 };
 
 /** Starts a payment for this customer and finishes only when the server confirms it. */

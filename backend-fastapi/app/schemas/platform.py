@@ -334,7 +334,7 @@ class TrialExtendBody(BaseModel):
 
 
 class TrialHoldBody(BaseModel):
-    action: Literal["suspend", "cancel", "resume"]
+    action: Literal["suspend", "cancel", "resume", "allow_upgrade"]
     reason: trimmed(5, 500)
 
 

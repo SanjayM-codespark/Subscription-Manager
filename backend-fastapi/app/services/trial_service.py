@@ -413,11 +413,17 @@ def extend_trial(operator_id, sub_id, days: int, reason: str, ip) -> dict:
 
 
 def hold_trial(operator_id, sub_id, action: str, reason: str, ip) -> dict:
-    """suspend | cancel | resume. A hold stops access and reminders, and payment cannot lift it; resume lifts a suspension."""
+    """suspend | cancel | resume | allow_upgrade. A hold stops access and reminders, and payment cannot lift it. Resume lifts a
+    suspension; allow_upgrade lets a cancelled customer pay for a plan again (the free trial itself does not restart)."""
     def run(db):
         s = _locked_trial(db, sub_id)
         now = _now()
-        if action == "resume":
+        if action == "allow_upgrade":
+            if s["status"] != "cancelled" or not s["admin_hold"]:
+                raise AppError(409, "NOT_ON_HOLD", "Only a trial cancelled by an operator can be opened for upgrade.")
+            to = "cancelled"   # no access returns until a payment is verified
+            db.query("UPDATE subscriptions SET admin_hold = false, hold_reason = NULL WHERE id = $1", [s["id"]])
+        elif action == "resume":
             if s["status"] != "suspended" or not s["admin_hold"]:
                 raise AppError(409, "NOT_ON_HOLD", "Only a trial suspended by an operator can be resumed.")
             end = s["trial_ends_at"]

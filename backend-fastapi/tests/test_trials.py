@@ -439,6 +439,22 @@ def test_operator_suspends_resumes_and_cancels_with_a_reason(app):
     assert {"platform.trial_suspend", "platform.trial_resume", "platform.trial_cancel"} <= actions
 
 
+def test_a_cancelled_trial_can_be_opened_for_payment_by_an_operator(app):
+    op = new_operator(app)
+    c = trial_customer(app, planCode="starter")
+    hold = f"{B}/subscriptions/{sub_of(c)['id']}/trial/hold"
+    assert op.post(hold, {"action": "allow_upgrade", "reason": "Not cancelled yet"}).status == 409
+    assert op.post(hold, {"action": "cancel", "reason": "Cancelled by mistake"}).status == 200
+    order = {"planCode": "starter", "interval": "month", "countryCode": sub_of(c)["country_code"]}
+    assert c.post("/subscriptions/me/checkout", order).code == "SUBSCRIPTION_ON_HOLD"
+    r = op.post(hold, {"action": "allow_upgrade", "reason": "Customer wants to continue"})
+    assert r.status == 200, r.body
+    assert (sub_of(c)["status"], sub_of(c)["admin_hold"]) == ("cancelled", False), "no access before paying"
+    _, _, paid = checkout_and_pay(c, plan="starter")
+    assert paid.status == 200, paid.body
+    assert (sub_of(c)["status"], sub_of(c)["billing_model"]) == ("active", "fixed_term")
+
+
 def test_a_payment_that_arrives_while_the_trial_is_on_hold_is_recorded_not_applied(app):
     op = new_operator(app)
     c = trial_customer(app, planCode="starter")
