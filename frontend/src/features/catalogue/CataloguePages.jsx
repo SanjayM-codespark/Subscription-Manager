@@ -11,6 +11,7 @@ import { DataTable } from '../../components/common/DataTable.jsx';
 import { useToast } from '../../components/common/Toast.jsx';
 import { formatMoney } from '../../utils/format.js';
 import { PRESETS } from './presets.js';
+import { setUpFromPreset } from './presetSetup.js';
 
 const BASE = '/app/business/catalogue';
 const CYCLES = [['monthly', 'Monthly'], ['quarterly', 'Quarterly'], ['half_yearly', 'Half-yearly'], ['yearly', 'Yearly'], ['one_time', 'One-time'], ['custom', 'Every N months']];
@@ -95,7 +96,10 @@ const fromService = (s) => ({
 });
 
 function CatalogueForm({ initial, categories }) {
-  const { workspace } = useAuth();
+  const { workspace, can } = useAuth();
+  const [preset, setPreset] = useState(null);
+  const [setUp, setSetUp] = useState(true);
+  const maySetUp = can('reminder_rules.manage');
   const navigate = useNavigate();
   const toast = useToast();
   const [v, setV] = useState(() => (initial ? fromService(initial) : EMPTY));
@@ -110,6 +114,7 @@ function CatalogueForm({ initial, categories }) {
 
   const applyPreset = (key) => {
     const p = PRESETS.find((x) => x.key === key);
+    setPreset(p ?? null);
     if (!p) return;
     set({ name: p.name, code: p.code, billingCycle: p.billingCycle, cycleMonths: '', termMonths: p.termMonths, fields: p.fields.map(fieldRow), documents: p.documents.map(docRow) });
   };
@@ -138,7 +143,13 @@ function CatalogueForm({ initial, categories }) {
     setSaving(true);
     try {
       if (initial) await business.catalogue.update(workspace.id, initial.id, body);
-      else await business.catalogue.create(workspace.id, body);
+      else {
+        const made = await business.catalogue.create(workspace.id, body);
+        if (preset && setUp && maySetUp) {
+          // the service is already saved, so a failure here is reported but does not keep the form open
+          try { await setUpFromPreset(workspace.id, made.id, preset); } catch (err) { toast.error(`Service saved, but the reminders and tasks were not set up: ${apiError(err).message}`); }
+        }
+      }
       toast.success(initial ? 'Service updated' : 'Service added');
       navigate(BASE);
     } catch (err) {
@@ -157,6 +168,11 @@ function CatalogueForm({ initial, categories }) {
           <Field label="Business type" as="select" defaultValue="" hint="Fills the form below. You can change everything." onChange={(e) => applyPreset(e.target.value)}>
             <option value="">Blank service</option>{PRESETS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
           </Field>
+          {preset && maySetUp && (
+            <label className="checkbox">
+              <input type="checkbox" checked={setUp} onChange={(e) => setSetUp(e.target.checked)} /> Also set up reminder days ({preset.renewal.join(', ')} from expiry{preset.payment ? `; ${preset.payment.join(', ')} from payment due` : ''}){preset.tasks.length ? ` and the task "${preset.tasks[0].name}"` : ''}
+            </label>
+          )}
         </Card>
       )}
       <Card icon="services" title="Basic details">
