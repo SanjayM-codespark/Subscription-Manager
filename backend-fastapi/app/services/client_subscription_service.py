@@ -112,7 +112,7 @@ def _dto(r) -> dict:
     return {
         "id": r["id"], "number": r["seq_no"], "clientId": r["client_id"], "clientName": r["company_name"], "serviceId": r["service_id"],
         "serviceName": r["service_name"], "serviceCode": r["service_code"], "status": r["display_status"],
-        "dependentId": r["dependent_id"], "dependentName": r["dependent_name"],
+        "dependentId": r["dependent_id"], "dependentName": r["dependent_name"], "remindersPaused": r["reminders_paused"],
         "fields": r["details"]["fields"], "details": r["details"]["values"], "quantity": r["quantity"], "unitPrice": r["unit_price"],
         "discountType": r["discount_type"], "discountValue": r["discount_value"], "discountAmount": r["discount_amount"],
         "taxable": r["tax_applicable"] or Decimal(r["tax_rate"]) > 0, "taxRate": r["tax_rate"], "taxAmount": r["tax_amount"], "totalAmount": r["total_amount"], "currency": r["currency"],

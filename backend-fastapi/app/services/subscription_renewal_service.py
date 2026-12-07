@@ -50,7 +50,8 @@ def _insert_term(db, ws_id, timezone, old: dict, d: dict, user_id) -> str:
         "assignedUserId": old["assigned_user_id"], "notes": old["notes"],
     }, terms, old["details"]["fields"])
     values.update({k: old[k] for k in ("client_id", "service_id", "currency", "billing_mode", "invoice_lead_days", "payment_terms_days",
-                                       "grace_days", "renewal_rule_id", "payment_rule_id", "dependent_id")})
+                                       "grace_days", "renewal_rule_id", "payment_rule_id", "dependent_id",
+                                       "reminders_paused")})
     values.update({"workspace_id": ws_id, "term_months": term, "status": "active", "created_by": user_id, "renewed_from_id": old["id"]})
     marks = ",".join(f"${i}" for i in range(1, len(values) + 1))
     new_id = db.query(f"INSERT INTO client_subscriptions({','.join(values)}, activated_at) VALUES ({marks}, now()) RETURNING id",

@@ -138,6 +138,8 @@ export const business = {
     update: (id, pid, b) => http.patch(`${ws(id)}/renewal-payments/${pid}`, b).then(unwrap),
   },
   subscriptions: {
+    bulk: (id, b) => http.post(`${ws(id)}/client-subscriptions/bulk`, b).then(unwrap),
+    bulkExport: (id, ids) => http.post(`${ws(id)}/client-subscriptions/bulk/export`, { ids }, { responseType: 'blob' }).then((r) => r.data),
     renew: (id, sid, b) => http.post(`${ws(id)}/client-subscriptions/${sid}/renew`, b).then(unwrap),
     suspend: (id, sid, b) => http.post(`${ws(id)}/client-subscriptions/${sid}/suspend`, b).then(unwrap),
     resume: (id, sid, b) => http.post(`${ws(id)}/client-subscriptions/${sid}/resume`, b).then(unwrap),

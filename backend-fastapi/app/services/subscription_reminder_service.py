@@ -481,6 +481,7 @@ def _queue_workspace(db, ws_row: dict, now: datetime) -> int:
     targets += [("document", d, d["subscription_id"], None, d["expiry_date"]) for d in db.query(
         f"{_DOCUMENT_SQL} AND d.workspace_id = $1 AND c.status = 'active'", [workspace_id]).rows]
     queued = 0
+    paused = _paused(db, workspace_id)
     for kind, row, subscription_id, invoice_id, anchor in targets:
         rule = rules.get(row.get(f"{kind}_rule_id")) or defaults.get(kind)
         if not rule or clock < rule["send_time"]:
@@ -492,7 +493,7 @@ def _queue_workspace(db, ws_row: dict, now: datetime) -> int:
         internal = step["recipients"] == "staff"   # our own team: the client's opt-out and message gap do not apply
         if kind != "document" and _skipped(db, subscription_id, kind, step["offsetDays"], anchor):
             continue
-        if not internal and not client_email_allowed(db, row["client_id"], consent):
+        if not internal and (subscription_id in paused or not client_email_allowed(db, row["client_id"], consent)):
             continue
         document_id = row["id"] if kind == "document" else None
         key = f"subrem:{document_id or invoice_id or subscription_id}:{kind}:{step['offsetDays']}:{anchor}"
@@ -513,12 +514,18 @@ def _queue_workspace(db, ws_row: dict, now: datetime) -> int:
     return queued + _queue_tasks(db, workspace_id, today, earliest, clock, defaults.get("task"), consent, company, gap)
 
 
+def _paused(db, workspace_id) -> set:
+    """Subscriptions whose client gets no automatic reminders. Our own team still gets theirs."""
+    return {r["id"] for r in db.query("SELECT id FROM client_subscriptions WHERE workspace_id = $1 AND reminders_paused", [workspace_id]).rows}
+
+
 def _queue_tasks(db, workspace_id, today: str, earliest: str, clock: str, rule: Optional[dict], consent: dict, company: str, gap: int) -> int:
     """Reminders before a visit or task. The client's copy follows their opt-out and the message gap; ours does not."""
     if not rule or clock < rule["send_time"]:
         return 0
     queued = 0
     days_off = work_calendar.load(db, workspace_id)
+    paused = _paused(db, workspace_id)
     tasks = db.query(f"{_TASK_SQL} WHERE t.workspace_id = $1 AND t.status = ANY($2::text[]) AND s.status = 'active' AND c.status = 'active' "
                      "ORDER BY t.due_date", [workspace_id, list(_REMINDED_STATUSES)]).rows
     for task in tasks:
@@ -535,7 +542,7 @@ def _queue_tasks(db, workspace_id, today: str, earliest: str, clock: str, rule: 
                     continue
                 code, to = "task_due_staff", [str(task["staff_email"]).lower()]
             else:
-                if who == "staff" or not client_email_allowed(db, task["client_id"], consent):
+                if who == "staff" or task["subscription_id"] in paused or not client_email_allowed(db, task["client_id"], consent):
                     continue
                 code, to = "task_due", _recipients(db, task["client_id"], task["primary_email"], "all" if who == "all" else "primary")
             key = f"subrem:{task['id']}:task-{audience}:{step['offsetDays']}:{anchor}"
@@ -627,6 +634,9 @@ def stop_reason(db, n: dict) -> Optional[str]:
         return "client email notifications are off"
     if n["origin"] == "schedule" and not _settings(db, n["workspace_id"])["enabled"]:
         return "automatic reminders are off"
+    if n["origin"] == "schedule" and n["audience"] == "client" and db.query(
+            "SELECT 1 FROM client_subscriptions WHERE id = $1 AND reminders_paused", [n.get("subscription_id")]).rowcount:
+        return "reminders are paused for this subscription"
     if n.get("task_id"):
         task = db.query("SELECT t.status, t.due_date, s.status AS subscription_status FROM service_tasks t "
                         "JOIN client_subscriptions s ON s.id = t.subscription_id WHERE t.id = $1", [n["task_id"]]).rows

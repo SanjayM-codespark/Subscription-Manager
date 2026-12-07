@@ -10,6 +10,7 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
 import { DependentPicker } from '../clients/DependentsPanel.jsx';
 import { QuotationsPanel } from '../quotations/QuotationsPanel.jsx';
+import { BulkBar } from './BulkBar.jsx';
 import { useDebouncedValue, useListParams } from '../../hooks/useListParams.js';
 import { Async, Badge, Button, Card, EmptyState, Field, Modal, PageHeader } from '../../components/common/ui.jsx';
 import { DataTable } from '../../components/common/DataTable.jsx';
@@ -52,6 +53,10 @@ export function SubscriptionsPage() {
   const list = useListParams({ filters: ['status'] });
   const [search, setSearch] = useDebouncedValue(list.values.q, (q) => list.set({ q }));
   const state = useAsync(() => business.subscriptions.list(workspace.id, list.query), [workspace.id, list.key]);
+  const [selected, setSelected] = useState([]);
+  const shown = (state.data?.items ?? []).map((s) => s.id);
+  const allShown = shown.length > 0 && shown.every((id) => selected.includes(id));
+  const toggle = (ids, on) => setSelected((old) => (on ? [...new Set([...old, ...ids])].slice(0, 100) : old.filter((id) => !ids.includes(id))));
 
   return (
     <>
@@ -64,10 +69,13 @@ export function SubscriptionsPage() {
             <option value="">All</option>{Object.entries(STATUS).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}
           </Field>
         </div>
+        <BulkBar ids={selected} onClear={() => setSelected([])} onDone={() => { setSelected([]); state.reload(); }} />
         <DataTable caption="Client subscriptions" rows={state.data?.items} meta={state.data?.meta} loading={state.loading} error={state.error} onRetry={state.reload}
           filtered={!!(list.values.q || list.values.status)} onPage={list.setPage} onPageSize={list.setPageSize}
           empty={<EmptyState icon="renew" title="No subscriptions found" text="Add a service to the catalogue, then subscribe a client to it." />}
           columns={[
+            { key: 'pick', header: <input type="checkbox" aria-label="Select all on this page" checked={allShown} onChange={(e) => toggle(shown, e.target.checked)} />,
+              render: (s) => <input type="checkbox" aria-label={`Select ${s.clientName}, ${s.serviceName}`} checked={selected.includes(s.id)} onChange={(e) => toggle([s.id], e.target.checked)} /> },
             { key: 'client', header: 'Client', render: (s) => <Link to={`${BASE}/${s.id}`}><strong>{s.clientName}</strong></Link> },
             { key: 'service', header: 'Service', render: (s) => (s.dependentName ? <>{s.serviceName}<div className="muted">For {s.dependentName}</div></> : s.serviceName) },
             { key: 'amount', header: 'Amount per bill', className: 'num', render: (s) => formatMoney(s.totalAmount, s.currency) },
@@ -119,6 +127,7 @@ export function SubscriptionDetailPage() {
         ...(s.renewedToId ? [['Renewed as', <Link to={`${BASE}/${s.renewedToId}`}>SUB-{String(s.renewedToNumber).padStart(4, '0')}</Link>]] : []),
         ...(s.suspendedFrom ? [['Suspended since', `${formatDate(s.suspendedFrom)}: ${s.suspendReason}`]] : []),
         ['Assigned staff', s.assignedName ?? 'Unassigned'],
+        ...(s.remindersPaused ? [['Automatic reminders', 'Paused for the client']] : []),
         ['Notes', s.notes ?? '—'],
         ...(s.cancelDate ? [['Cancellation', `${formatDate(s.cancelDate)}: ${s.cancelReason}`]] : []),
       ];
