@@ -30,7 +30,8 @@ export function ClientsPage() {
   const add = writable && <Link to={`${BASE}/clients/new`} className="btn btn-primary"><Icon name="add" />Add client</Link>;
   return (
     <>
-      <PageHeader icon="clients" title="Clients" subtitle="The companies you sell services to" actions={add} />
+      <PageHeader icon="clients" title="Clients" subtitle="The companies you sell services to"
+        actions={writable && <div className="row"><Link to={`${BASE}/clients/import`} className="btn btn-secondary"><Icon name="upload" />Import / Export</Link>{add}</div>} />
       <Card pad={false}>
         <div className="filters">
           <Field label={<><Icon name="search" /> Search</>} type="search" placeholder="Company, contact, email or phone" value={search} onChange={(e) => setSearch(e.target.value)} />

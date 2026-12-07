@@ -226,6 +226,13 @@ export const subscriptionReports = {
   file: (id, key, p) => http.get(`${flowReports(id)}/${key}`, { params: clean(p), responseType: 'blob' }).then((r) => r.data),
 };
 
+const imports = (id) => `${ws(id)}/client-import`;
+export const clientImport = {
+  send: (id, file, p) => http.post(imports(id), file, { params: clean({ ...p, fileName: file.name }), headers: { 'Content-Type': 'application/octet-stream' } }).then(unwrap),
+  template: (id) => http.get(`${imports(id)}/template`, { responseType: 'blob' }).then((r) => r.data),
+  export: (id) => http.get(`${imports(id)}/export`, { responseType: 'blob' }).then((r) => r.data),
+};
+
 export const clientPayments = {
   list: (id, p) => http.get(`${ws(id)}/client-payments`, { params: clean(p) }).then(unwrapPage),
   open: (id, clientId) => http.get(`${ws(id)}/client-payments/open`, { params: { clientId } }).then(unwrap),

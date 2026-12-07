@@ -59,8 +59,9 @@ def _cell(ref: str, value, kind: str, bold: bool) -> str:
 
 def to_xlsx(report: dict, company: str) -> bytes:
     columns = report["columns"]
-    lines = [[(company, "text", True)], [(report["title"], "text", True)], [(report["note"], "text", False)], [],
-             [(_heading(report, c), "text", True) for c in columns]]
+    # a "plain" sheet starts with the column names, so the file can be imported again
+    lines = [] if report.get("plain") else [[(company, "text", True)], [(report["title"], "text", True)], [(report["note"], "text", False)], []]
+    lines.append([(_heading(report, c), "text", True) for c in columns])
     lines += [[(v, c["type"], False) for v, c in zip(row, columns)] for row in report["rows"]]
     if report["totals"]:
         lines.append([(v, c["type"] if i else "text", True) for i, (v, c) in enumerate(zip(report["totals"], columns))])
