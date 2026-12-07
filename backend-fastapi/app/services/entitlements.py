@@ -45,7 +45,12 @@ def plan_highlights(plan: dict) -> list[str]:
     limits = normalize_limits(plan.get("limits"))
     features = normalize_features(plan.get("features"))
     out: list[str] = []
+    company = features["companyWorkspaces"]
+    if company:
+        out += ["Client subscriptions, invoices and email reminders", "Client portal with online payment"]
     for key, d in LIMITS.items():
+        if company and key in ("maxActiveRenewals", "maxCustomCategories"):
+            continue   # limits of the earlier renewal lists, which company screens no longer show
         n = limits.get(key)
         if n == 0 and d.get("hideWhenZero"):
             continue

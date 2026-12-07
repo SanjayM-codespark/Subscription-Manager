@@ -11,7 +11,7 @@ import { startAlerts } from '../utils/browserAlerts.js';
 import { notifyNotificationsChanged } from '../utils/notificationEvents.js';
 import { Bell } from './Bell.jsx';
 import { CreateWorkspaceModal } from '../features/workspaces/CreateWorkspaceModal.jsx';
-import { SHOW_OLD_SCREENS } from '../utils/oldScreens.js';
+import { SHOW_OLD_SCREENS, SHOW_PERSONAL } from '../utils/oldScreens.js';
 
 const Mark = () => <span className="brand-mark" aria-hidden><Icon name="confirm" /></span>;
 
@@ -57,6 +57,8 @@ export function Sidebar({ open, onNavigate }) {
             {can('renewal.read') && link('/app/reminders', 'Reminders', 'reminders')}
             {can('members.view') && link('/app/team', 'Team', 'team')}
           </>
+        ) : !SHOW_PERSONAL ? (
+          link('/app', 'Create your company', 'company', true)
         ) : (
           <>
             {link('/app', 'Dashboard', 'dashboard', true)}
@@ -70,7 +72,7 @@ export function Sidebar({ open, onNavigate }) {
           </>
         )}
         {company && can('audit.read') && link('/app/audit', 'Audit history', 'audit')}
-        {can('workspace.update') && link('/app/workspace', 'Workspace', 'settings')}
+        {(company || SHOW_PERSONAL) && can('workspace.update') && link('/app/workspace', 'Workspace', 'settings')}
         <div className="nav-label">Account</div>
         {link('/app/getting-started', 'Getting started', 'complete')}
         {link('/app/profile', 'Profile', 'user')}
@@ -93,7 +95,7 @@ function WorkspaceSwitcher() {
         <Icon name={workspace?.type === 'company' ? 'company' : 'user'} className="select-leading" />
         <select id="ws-switch" className="ws-switch" value={workspace?.id ?? ''}
           onChange={(e) => { if (e.target.value === '__new') setCreating(true); else { selectWorkspace(e.target.value); navigate('/app'); } }}>
-          {workspaces.map((w) => <option key={w.id} value={w.id}>{w.type === 'personal' ? 'Personal' : w.name}</option>)}
+          {workspaces.map((w) => <option key={w.id} value={w.id}>{w.type === 'personal' ? (SHOW_PERSONAL ? 'Personal' : 'No company yet') : w.name}</option>)}
           <option value="__new">+ New company…</option>
         </select>
       </div>
@@ -165,7 +167,7 @@ export function AppLayout() {
         <PlanBanner />
         <header className="topbar">
           <Button variant="secondary" size="sm" className="menu-btn" onClick={() => setOpen((o) => !o)} aria-label="Toggle menu" aria-expanded={open}><Icon name="menu" /></Button>
-          <strong className="hide-sm">{workspace && <Icon name={workspace.type === 'personal' ? 'user' : 'company'} />} {workspace ? (workspace.type === 'personal' ? 'Personal workspace' : workspace.name) : ''}</strong>
+          <strong className="hide-sm">{workspace && <Icon name={workspace.type === 'personal' ? 'user' : 'company'} />} {workspace ? (workspace.type === 'personal' ? (SHOW_PERSONAL ? 'Personal workspace' : '') : workspace.name) : ''}</strong>
           <div className="user-menu">
             <Bell />
             <span className="hide-sm muted">{user.fullName}</span>

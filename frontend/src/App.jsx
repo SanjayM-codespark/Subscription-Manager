@@ -1,4 +1,4 @@
-import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { AppLayout, PlatformLayout } from './layouts/AppLayout.jsx';
 import { RequireAccess, RequireAuth, RequireOperator } from './routes/guards.jsx';
 import { Privacy, Terms } from './pages/public.jsx';
@@ -40,14 +40,15 @@ import { BillingOverview, BillingPlans, PlanEditor, BillingSettings, BillingSubs
 import { PlatformAudit, PlatformCompanies, PlatformConfig, PlatformDashboard, PlatformNotifications, PlatformUsers } from './features/platform-admin/PlatformPages.jsx';
 import { EmptyState } from './components/common/ui.jsx';
 import { useAuth } from './features/auth/AuthContext.jsx';
-import { SHOW_OLD_SCREENS } from './utils/oldScreens.js';
+import { SHOW_OLD_SCREENS, SHOW_PERSONAL } from './utils/oldScreens.js';
+import { CreateCompanyPage } from './features/workspaces/CreateCompanyPage.jsx';
 import { PortalPage } from './features/portal/PortalPage.jsx';
 
 /** Remount page trees when the workspace changes so no stale data from the previous workspace can show. */
 /** Personal workspaces keep the personal dashboard; company workspaces open on the client renewal dashboard. */
 function Home() {
   const { workspace, can } = useAuth();
-  if (workspace?.type !== 'company') return <DashboardPage />;
+  if (workspace?.type !== 'company') return SHOW_PERSONAL ? <DashboardPage /> : <CreateCompanyPage />;
   if (!SHOW_OLD_SCREENS) return <Navigate to={`/app/business/${can('insights.read') ? 'subscription-dashboard' : 'subscriptions'}`} replace />;
   // Staff and Technicians start on their subscriptions: the dashboard shows every client
   return can('legacy.read') ? <BusinessDashboard /> : <Navigate to="/app/business/subscriptions" replace />;
@@ -165,4 +166,10 @@ export default function App() {
 
 /** Operator pages get their own auth provider; customer pages never load it. */
 function OperatorShell() { return <OperatorProvider><Outlet /></OperatorProvider>; }
-function WorkspaceKeyedOutlet() { return <WorkspaceKeyed><Outlet /></WorkspaceKeyed>; }
+function WorkspaceKeyedOutlet() {
+  const { workspace } = useAuth();
+  const { pathname } = useLocation();
+  // without a company there is nothing to open but the page that creates one
+  if (!SHOW_PERSONAL && workspace?.type === 'personal' && !['/app', '/app/getting-started'].includes(pathname.replace(/\/$/, ''))) return <Navigate to="/app" replace />;
+  return <WorkspaceKeyed><Outlet /></WorkspaceKeyed>;
+}

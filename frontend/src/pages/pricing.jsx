@@ -6,6 +6,7 @@ import { useCountry } from '../hooks/useCountry.js';
 import { Badge, Button, ErrorState, Field, Spinner } from '../components/common/ui.jsx';
 import { Icon } from '../components/common/Icon.jsx';
 import { formatMinor, intervalAdj, intervalLabel } from '../utils/format.js';
+import { SHOW_PERSONAL } from '../utils/oldScreens.js';
 
 const CHECKOUT_KEY = 'rm.checkout';
 
@@ -71,10 +72,11 @@ export function PricingSection({ country: pinned, embedded, action }) {
   const [interval, setInterval_] = useState('year');
   // wait for the country lookup so the first prices shown are the right ones, not the default market's
   const pricing = useAsync(() => (auto.detecting ? Promise.resolve(null) : billing.pricing(country)), [country, auto.detecting]);
-  const intervals = useMemo(() => [...new Set((pricing.data?.plans ?? []).flatMap((p) => p.intervals))], [pricing.data]);
+  const plans = useMemo(() => (pricing.data?.plans ?? []).filter((p) => SHOW_PERSONAL || p.audience !== 'personal'), [pricing.data]);
+  const intervals = useMemo(() => [...new Set(plans.flatMap((p) => p.intervals))], [plans]);
   const shown = intervals.includes(interval) ? interval : intervals[0] ?? 'month';
   // the best saving any plan gets on yearly billing, as calculated by the server
-  const maxSaving = Math.max(0, ...(pricing.data?.plans ?? []).map((p) => p.prices.year?.savingPercent ?? 0));
+  const maxSaving = Math.max(0, ...plans.map((p) => p.prices.year?.savingPercent ?? 0));
 
   return (
     <section id={embedded ? undefined : 'pricing'} className="pricing" aria-labelledby={embedded ? undefined : 'pricing-title'} aria-label={embedded ? 'Plans' : undefined}>
@@ -95,7 +97,7 @@ export function PricingSection({ country: pinned, embedded, action }) {
       {pricing.data?.unavailable && <p className="form-notice" role="status"><Icon name="info" />Plans are not available in your country yet. Choose another country to see prices.</p>}
       {pricing.data && !pricing.data.unavailable && (
         <div className="plans">
-          {pricing.data.plans.map((p) => (
+          {plans.map((p) => (
             <PlanCard key={p.code} plan={p} interval={shown} market={pricing.data.market} showTrial={!action} action={(price) => {
               if (price && action) return action(p, price, { interval: shown, countryCode: pricing.data.market.countryCode });
               if (!price) return <Button variant="secondary" disabled>Unavailable</Button>;
@@ -112,7 +114,7 @@ export function PricingSection({ country: pinned, embedded, action }) {
               );
             }} />
           ))}
-          {pricing.data.plans.length === 0 && <p className="muted">Plans will be published soon.</p>}
+          {plans.length === 0 && <p className="muted">Plans will be published soon.</p>}
         </div>
       )}
     </section>

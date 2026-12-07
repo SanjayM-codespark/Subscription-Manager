@@ -67,7 +67,7 @@ describe('workspace switching', () => {
   it('lists every workspace and switches on selection', async () => {
     render(<MemoryRouter><Sidebar open onNavigate={() => {}} /></MemoryRouter>);
     const select = screen.getByLabelText('Workspace');
-    expect(screen.getByRole('option', { name: /Personal/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Personal/ })).not.toBeInTheDocument();
     expect(screen.getByRole('option', { name: /Globex/ })).toBeInTheDocument();
     await userEvent.selectOptions(select, 'c2');
     expect(selectWorkspace).toHaveBeenCalledWith('c2');

@@ -83,10 +83,10 @@ function Header() {
 }
 
 const SAMPLE_ROWS = [
-  ['globe', 'Domain name', 'in 3 days', 'warn', 'Due soon'],
-  ['lock', 'SSL certificate', 'in 12 days', 'info', 'Upcoming'],
-  ['security', 'Business insurance', 'in 26 days', 'info', 'Upcoming'],
-  ['key', 'Design software licence', '2 days ago', 'danger', 'Overdue'],
+  ['company', 'Unit rental · Shop A-12', 'in 3 days', 'warn', 'Due soon'],
+  ['team', 'Tuition · Term fees', 'in 12 days', 'info', 'Upcoming'],
+  ['security', 'Maintenance contract', 'in 26 days', 'info', 'Upcoming'],
+  ['receipt', 'Invoice INV-0042', '2 days ago', 'danger', 'Overdue'],
 ];
 const SAMPLE_BARS = [38, 54, 42, 72, 50, 64];
 const SAMPLE_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'];
@@ -99,13 +99,13 @@ function ProductPreview() {
         <div className="lp-window-bar"><i /><i /><i /><b>Dashboard</b></div>
         <div className="lp-window-body">
           <div className="lp-tiles">
-            <div className="lp-tile"><small>Active renewals</small><strong>24</strong></div>
+            <div className="lp-tile"><small>Active subscriptions</small><strong>24</strong></div>
             <div className="lp-tile"><small>Due in 30 days</small><strong>5</strong></div>
             <div className="lp-tile is-alert"><small>Overdue</small><strong>1</strong></div>
           </div>
           <div className="lp-panels">
             <div className="lp-panel">
-              <div className="lp-panel-title">Upcoming renewals</div>
+              <div className="lp-panel-title">Expiring soon</div>
               <ul className="lp-rows">
                 {SAMPLE_ROWS.map(([icon, name, when, tone, label]) => (
                   <li key={name}>
@@ -125,7 +125,7 @@ function ProductPreview() {
           </div>
           <div className="lp-reminder">
             <span className="lp-row-icon is-accent"><Icon name="notifications" /></span>
-            <span className="lp-row-text"><b>Reminder</b><small>Domain name renews in 3 days</small></span>
+            <span className="lp-row-text"><b>Reminder</b><small>Emailed to the client: rental renews in 3 days</small></span>
           </div>
         </div>
       </div>
@@ -140,16 +140,16 @@ function Hero() {
       <div className="lp-container lp-hero-grid">
         <div className="lp-hero-copy">
           <p className="lp-eyebrow">Subscription Manager</p>
-          <h1 id="hero-title">Never Miss a Renewal Again.</h1>
-          <p className="lp-lead">Keep subscriptions, bills, insurance, licenses, and business renewals organized in one place. Get timely reminders, track payment history, and stay ahead of every deadline.</p>
+          <h1 id="hero-title">Run Every Client Subscription in One Place.</h1>
+          <p className="lp-lead">For businesses that bill clients again and again: rentals, tuition, maintenance contracts, IT services and more. Track each subscription, invoice on time, remind clients before expiry and collect payment.</p>
           <div className="lp-cta-row">
             <a href="#pricing" className="btn btn-primary lp-btn-lg">Explore Plans<Icon name="next" /></a>
             <a href="#how-it-works" className="btn btn-secondary lp-btn-lg">See How It Works</a>
           </div>
           <ul className="lp-checks">
-            <li><Icon name="success" />Email and browser reminders</li>
-            <li><Icon name="success" />Personal and company workspaces</li>
-            <li><Icon name="success" />Payments are recorded, not processed</li>
+            <li><Icon name="success" />Email reminders to clients and staff</li>
+            <li><Icon name="success" />Invoices, receipts and statements</li>
+            <li><Icon name="success" />Client portal with online payment</li>
           </ul>
         </div>
         <ProductPreview />
@@ -159,12 +159,12 @@ function Hero() {
 }
 
 const FEATURES = [
-  ['renewals', 'Centralized Renewal Tracking', 'Domains, SSL certificates, licences, insurance, contracts and subscriptions in one organized list, with due dates, costs and categories.'],
-  ['notifications', 'Smart Reminders', 'Reminders by email and browser alerts at 30, 7 and 1 days before, and on the day. Plans with a custom schedule let you choose your own.'],
-  ['receipt', 'Payment History', 'Record payments you made elsewhere and attach receipts. Every renewal period is kept, so past costs and dates stay on file. The app records payments; it does not pay renewals for you.'],
-  ['company', 'Personal and Business Workspaces', 'Keep personal renewals separate from company ones. Each company workspace has its own renewals, categories and reminders.'],
-  ['reports', 'Reports and Insights', 'See what is upcoming, expired or completed, and review costs and payments by month or category. Reports can be exported as CSV on plans that include it.'],
-  ['team', 'Secure Team Collaboration', 'Invite colleagues to a company workspace and give each an owner, admin, manager or member role. Business plans include an audit history.'],
+  ['clients', 'Clients and Dependents', 'Keep each client with contacts, your own fields and documents, plus the people they pay for, such as students. Import clients and subscriptions from a spreadsheet.'],
+  ['renew', 'Subscriptions and Renewals', 'Build a catalogue of what you sell, subscribe clients to it with a billing schedule, then quote, renew, suspend or cancel. Act on many at once.'],
+  ['invoice', 'Invoices and Money', 'Create invoices from the schedule, record payments and send receipts. Track client credit, deposits and statements.'],
+  ['notifications', 'Automatic Reminders', 'Email clients and your team before expiry, due dates, visits and document expiry, with your own wording, skipping weekends and holidays.'],
+  ['payments', 'Client Portal and Online Payment', 'Send a client a private link to see their invoices and documents, approve a renewal quotation and pay with your own Razorpay account.'],
+  ['team', 'Team, Tasks and Reports', 'Give each person a role, schedule visits and tasks, and follow revenue, dues and expiries on the dashboard and reports.'],
 ];
 
 function Features() {
@@ -173,8 +173,8 @@ function Features() {
       <div className="lp-container">
         <div className="lp-head">
           <p className="lp-eyebrow">Features</p>
-          <h2 id="features-title">Everything you need to keep renewals under control</h2>
-          <p className="lp-sub">One organized place for every date that matters, with reminders that arrive before it is too late.</p>
+          <h2 id="features-title">Everything from the first sale to the next renewal</h2>
+          <p className="lp-sub">One organised place for who subscribes to what, what is owed and what expires next.</p>
         </div>
         <div className="lp-feature-grid">
           {FEATURES.map(([icon, title, text]) => (
@@ -191,9 +191,9 @@ function Features() {
 }
 
 const STEPS = [
-  ['Choose Your Plan', 'Select the plan that matches your personal or business needs. Prices are shown in your currency.'],
-  ['Set Up Your Workspace', 'Complete registration and payment. Your account is activated once the payment is verified, and you then confirm your email and sign in.'],
-  ['Track and Stay Ahead', 'Add renewals, configure reminders, and manage deadlines from your dashboard.'],
+  ['Create Your Company', 'Choose a plan or start a free trial, confirm your email and set up your company with its services and invoice details.'],
+  ['Add Clients and Subscriptions', 'Enter them one by one or import them from a spreadsheet. The billing schedule is worked out for you.'],
+  ['Bill, Remind and Renew', 'Send invoices and reminders, record or collect payments, and renew from your dashboard.'],
 ];
 
 function HowItWorks() {
@@ -219,10 +219,10 @@ function HowItWorks() {
 }
 
 const TRUST = [
-  ['calendar', 'Know what is due and when', 'Due dates are kept in your workspace\'s timezone, with upcoming and overdue renewals on your dashboard.'],
-  ['categories', 'Keep records organized', 'Group renewals by category and keep every past period as history instead of overwriting it.'],
-  ['payments', 'Review payment history', 'Look back at what each renewal cost and when it was paid, per renewal or in a report.'],
-  ['notifications', 'Hear about it before the deadline', 'Reminders go out ahead of each due date, and a completed renewal stops reminding you.'],
+  ['calendar', 'Know what expires and when', 'Expiring and overdue items are on your dashboard, in your company\'s timezone.'],
+  ['receipt', 'Know who owes what', 'Dues, ageing, statements and receipts come from the same invoices.'],
+  ['categories', 'Keep the history', 'Every term, invoice and payment of a client stays on file.'],
+  ['security', 'Control who sees what', 'Roles limit each person to their work, and changes are recorded in an audit history.'],
 ];
 
 function Trust() {
@@ -232,7 +232,7 @@ function Trust() {
         <div className="lp-trust-intro">
           <p className="lp-eyebrow">Why teams use it</p>
           <h2 id="trust-title">Stay organized, stay ahead</h2>
-          <p className="lp-sub">Subscription Manager tracks your renewals and reminds you in time. It does not make payments to vendors on your behalf.</p>
+          <p className="lp-sub">Money clients pay online goes to your own payment account.</p>
         </div>
         <ul className="lp-trust-list">
           {TRUST.map(([icon, title, text]) => (
@@ -248,14 +248,14 @@ function Trust() {
 }
 
 const FAQS = [
-  ['What is Subscription Manager?', 'It is a web application for keeping track of everything that renews: subscriptions, domains, SSL certificates, licences, insurance, contracts and bills. It stores due dates, costs and history, and reminds you before each deadline.'],
-  ['Can I manage personal and business renewals?', 'Yes. Your account has a personal workspace for your own renewals. Plans that include company workspaces let you create company workspaces, invite team members and give them roles. The number of renewals, workspaces and members depends on your plan.'],
-  ['How do renewal reminders work?', 'Reminders are sent by email and as browser alerts before a renewal is due, by default at 30, 7 and 1 days before and on the due date. Browser alerts appear while the application is open in your browser. Plans with a custom schedule let you choose the days. Once you mark a renewal as completed, its remaining reminders are cancelled.'],
-  ['Can I record payments made outside the application?', 'Yes. You can record a payment against a renewal, add its date and amount, and attach a receipt. The application keeps the history but does not pay your renewals for you.'],
+  ['What is Subscription Manager?', 'It is a web application for businesses that bill clients repeatedly. It holds your clients, what they subscribe to, their invoices and payments, and reminds them and your team before each date.'],
+  ['What kinds of business is it for?', 'Any business with repeat billing, for example property rental, tuition and training, maintenance contracts, IT and digital services. Ready-made service presets help you start.'],
+  ['How do reminders work?', 'Reminders go by email, on the days you set, before and after expiry and due dates, and before visits and document expiry. You can switch them off for a company, a client or a subscription. WhatsApp messages are not available yet.'],
+  ['Can my clients pay online?', 'Yes, once you add your own Razorpay keys. Clients pay from a private link; you can also record payments received by other means.'],
   ['How does subscription pricing vary by country?', 'Each plan has a price set for each supported country, in that country\'s currency. We use your approximate location to show the matching prices. If plans are not priced for your country, the United States prices are shown instead.'],
-  ['How do I access my account after registration?', 'Choose a plan, enter your details and pay. Your account is activated only after the payment is confirmed, then you receive an email with a link to verify your address. After that you can sign in with Login.'],
+  ['How do I access my account after registration?', 'Choose a plan, enter your details and pay, or start a free trial. Your account is activated only after the payment is confirmed, then you receive an email with a link to verify your address. After that you can sign in with Login.'],
   ['Is there a free trial?', 'Plans that show a free trial let you start without entering any payment details. Register, verify your email and use the plan for the trial period. Nothing is charged automatically: when the trial ends you can upgrade to the paid plan, or keep a read-only account with your data intact.'],
-  ['What happens when my subscription expires?', 'Subscriptions do not renew automatically; you pay again to extend them. When a paid term ends there is a short grace period. After that your workspace becomes read-only: your data is kept and can still be viewed, but nothing can be added or changed and reminders pause until you renew.'],
+  ['What happens when my subscription expires?', 'Subscriptions do not renew automatically; you pay again to extend them. When a paid term ends there is a short grace period. After that your company becomes read-only: your data is kept and can still be viewed, but nothing can be added or changed and reminders pause until you renew.'],
 ];
 
 function Faq() {
@@ -292,8 +292,8 @@ function FinalCta() {
   return (
     <section className="lp-final" aria-labelledby="final-title">
       <div className="lp-container lp-final-inner">
-        <h2 id="final-title">Stay Ahead of Every Renewal.</h2>
-        <p>Bring your renewal dates, reminders, and payment records into one organized workspace.</p>
+        <h2 id="final-title">Never Lose Track of a Renewal.</h2>
+        <p>Bring clients, subscriptions, invoices and reminders into one place.</p>
         <a href="#pricing" className="btn btn-primary lp-btn-lg">Explore Plans<Icon name="next" /></a>
       </div>
     </section>

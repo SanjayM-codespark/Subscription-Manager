@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { auth, workspaces as wsApi } from '../../api/index.js';
 import { setCsrf, setUnauthorizedHandler } from '../../api/client.js';
 import { can as canDo } from '../../utils/permissions.js';
+import { SHOW_PERSONAL } from '../../utils/oldScreens.js';
 
 const Ctx = createContext(null);
 export const useAuth = () => useContext(Ctx);
@@ -16,7 +17,10 @@ export function AuthProvider({ children }) {
   });
 
   const loadWorkspaces = useCallback(async () => {
-    const list = await wsApi.list();
+    const all = await wsApi.list();
+    const companies = all.filter((w) => w.type !== 'personal');
+    // until there is a company, the hidden personal record keeps the account pages working
+    const list = !SHOW_PERSONAL && companies.length ? companies : all;
     setWorkspaces(list);
     setCurrentId((prev) => {
       const valid = list.find((w) => w.id === prev) ?? list[0];
