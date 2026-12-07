@@ -27,8 +27,8 @@ describe('user roles', () => {
 
   it('shows each role only the menu it can use', () => {
     const staff = menu('staff');
-    expect(staff).toEqual(expect.arrayContaining(['Clients', 'Client Subscriptions', 'Invoices', 'Service Catalogue']));
-    ['Dashboard', 'Subscription Dashboard', 'Subscription Reports', 'Reminder Rules', 'Client Services', 'Settings', 'Team'].forEach((n) => expect(staff).not.toContain(n));
+    expect(staff).toEqual(expect.arrayContaining(['Clients', 'Client Subscriptions', 'Invoices', 'Service Catalogue', 'Subscription Dashboard', 'Subscription Reports']));
+    ['Dashboard', 'Reminder Rules', 'Client Services', 'Settings', 'Team'].forEach((n) => expect(staff).not.toContain(n));
     const technician = menu('technician');
     expect(technician).toEqual(expect.arrayContaining(['Clients', 'Client Subscriptions']));
     ['Invoices', 'Service Catalogue', 'Subscription Reports'].forEach((n) => expect(technician).not.toContain(n));

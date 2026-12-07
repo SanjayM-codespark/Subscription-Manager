@@ -13,7 +13,8 @@ from app.core.errors import bad_request, not_found
 from app.database.session import query
 from app.services.billing_schedule_service import CYCLE_MONTHS
 from app.services.client_subscription_service import LIVE_RENEWAL
-from app.services.insights_service import _MONEY_IN, _ROWS
+from app.services.insights_service import _ROWS
+from app.services.own_records import assert_own, only_client_id, only_clients, only_invoice_id, only_subscriptions
 from app.utils.dates import add_days, add_months, diff_days, today_in
 
 LIMIT = 5000
@@ -68,7 +69,7 @@ def receivable_forecast(ws, f, today):
     params = [ws.id, ws.currency, month, add_months(month, 12)]
     where = _filtered(ws, f, params)
     found = {r["m"]: r for r in query(
-        f"""SELECT to_char(due_date, 'YYYY-MM') AS m, sum(amount) AS due, sum(collected) AS paid FROM ({_FILTERED_ROWS}) r
+        f"""SELECT to_char(due_date, 'YYYY-MM') AS m, sum(amount) AS due, sum(collected) AS paid FROM ({_FILTERED_ROWS + only_subscriptions(ws, 's')}) r
              WHERE due_date >= $3::date AND due_date < $4::date {where} GROUP BY 1""", params).rows}
     rows = []
     for n in range(12):
@@ -86,7 +87,7 @@ def receivable_month(ws, f, today):
     where = _filtered(ws, f, params)
     found = query(
         f"""SELECT r.due_date, r.amount, r.collected, r.status, c.company_name, v.name AS service_name, s.seq_no
-              FROM ({_FILTERED_ROWS}) r JOIN client_subscriptions s ON s.id = r.subscription_id
+              FROM ({_FILTERED_ROWS + only_subscriptions(ws, 's')}) r JOIN client_subscriptions s ON s.id = r.subscription_id
               JOIN clients c ON c.id = s.client_id JOIN services v ON v.id = s.service_id
              WHERE r.due_date >= $3::date AND r.due_date <= $4::date {where}
              ORDER BY r.due_date, lower(c.company_name) LIMIT {LIMIT}""", params).rows
@@ -112,7 +113,7 @@ def aging(ws, f, today):
                    sum(i.grand_total - i.amount_paid) FILTER (WHERE $3::date - i.due_date > 90) AS d,
                    sum(i.grand_total - i.amount_paid) AS total
               FROM invoices i JOIN clients c ON c.id = i.client_id
-             WHERE i.workspace_id = $1 AND i.currency = $2 AND i.status IN ('issued','partially_paid') AND i.due_date < $3::date {where}
+             WHERE i.workspace_id = $1 AND i.currency = $2 AND i.status IN ('issued','partially_paid') AND i.due_date < $3::date {where}{only_clients(ws, 'c')}
              GROUP BY c.id, c.company_name ORDER BY sum(i.grand_total - i.amount_paid) DESC LIMIT {LIMIT}""", params).rows
     rows = [[r["company_name"], money(r["a"]), money(r["b"]), money(r["c"]), money(r["d"]), money(r["total"])] for r in found]
     return [col("client", "Client"), col("d30", "1-30 days", "money"), col("d60", "31-60 days", "money"), col("d90", "61-90 days", "money"),
@@ -137,7 +138,7 @@ def collections(ws, f, today):
                       FROM invoice_payments x JOIN invoices i ON i.id = x.invoice_id
                      WHERE x.workspace_id = $1 AND x.currency = $2 AND x.client_payment_id IS NULL) p
               JOIN clients c ON c.id = p.client_id LEFT JOIN users u ON u.id = p.recorded_by
-             WHERE p.payment_date >= $3::date AND p.payment_date <= $4::date {extra}
+             WHERE p.payment_date >= $3::date AND p.payment_date <= $4::date {extra}{only_clients(ws, 'c')}
              ORDER BY p.payment_date, p.created_at LIMIT {LIMIT}""", params).rows
     rows = [[r["payment_date"], r["reference"], r["company_name"], METHODS.get(r["method"], r["method"]), r["full_name"], money(r["amount"])] for r in found]
     by_method: dict = {}
@@ -160,13 +161,13 @@ def revenue(ws, f, today):
         f"""SELECT {label} AS name, sum(link.total) AS total
               FROM invoices i JOIN invoice_items link ON link.invoice_id = i.id AND NOT link.is_void {joins}
              WHERE i.workspace_id = $1 AND i.currency = $2 AND i.status IN ('issued','partially_paid','paid')
-               AND i.invoice_date >= $3::date AND i.invoice_date <= $4::date GROUP BY 1""", params).rows
+               AND i.invoice_date >= $3::date AND i.invoice_date <= $4::date{only_client_id(ws, 'i.client_id')} GROUP BY 1""", params).rows
     collected = query(
         f"""SELECT {label} AS name, sum(p.amount) AS total
               FROM invoice_payments p
               LEFT JOIN LATERAL (SELECT billing_schedule_id FROM invoice_items x WHERE x.invoice_id = p.invoice_id AND NOT x.is_void
                                   ORDER BY (billing_schedule_id IS NULL), position LIMIT 1) link ON true {joins}
-             WHERE p.workspace_id = $1 AND p.currency = $2 AND p.payment_date >= $3::date AND p.payment_date <= $4::date GROUP BY 1""", params).rows
+             WHERE p.workspace_id = $1 AND p.currency = $2 AND p.payment_date >= $3::date AND p.payment_date <= $4::date{only_invoice_id(ws, 'p.invoice_id')} GROUP BY 1""", params).rows
     names = {r["name"]: [ZERO, ZERO] for r in [*billed, *collected]}
     for i, found in enumerate((billed, collected)):
         for r in found:
@@ -179,6 +180,7 @@ def revenue(ws, f, today):
 def statement(ws, f, today):
     if not f.get("clientId"):
         raise bad_request("Choose a client for the statement", {"clientId": "Choose a client"})
+    assert_own(ws, client_id=f["clientId"])
     client = query("SELECT company_name FROM clients WHERE id = $1 AND workspace_id = $2", [f["clientId"], ws.id]).rows
     if not client:
         raise not_found("Client not found")
@@ -215,7 +217,7 @@ _SUBS = f"""SELECT s.id, s.seq_no, s.status, s.start_date, s.expiry_date, s.canc
 
 
 def _subs(ws, f: dict) -> list:
-    sql, params = _SUBS, [ws.id]
+    sql, params = _SUBS + only_subscriptions(ws, "s"), [ws.id]
     for key, column in (("serviceId", "s.service_id"), ("clientId", "s.client_id"), ("staffId", "s.assigned_user_id")):
         if f.get(key):
             params.append(f[key])
@@ -314,13 +316,13 @@ def contract_value(ws, f, today):
 
 def missing_documents(ws, f, today):
     found = query(
-        """SELECT s.id, s.seq_no, c.company_name, v.name AS service_name, r.name AS document, r.position,
+        f"""SELECT s.id, s.seq_no, c.company_name, v.name AS service_name, r.name AS document, r.position,
                   count(d.id) AS files, count(d.id) FILTER (WHERE d.expiry_date IS NULL OR d.expiry_date >= $2::date) AS valid
              FROM client_subscriptions s JOIN clients c ON c.id = s.client_id JOIN services v ON v.id = s.service_id
              JOIN service_documents r ON r.service_id = s.service_id
              LEFT JOIN client_documents d ON d.subscription_id = s.id AND d.deleted_at IS NULL AND lower(d.checklist_name) = lower(r.name)
             WHERE s.workspace_id = $1 AND s.status IN ('active','suspended') AND (s.expiry_date IS NULL OR s.expiry_date >= $2::date)
-              AND ($3::uuid IS NULL OR s.service_id = $3) AND ($4::uuid IS NULL OR s.client_id = $4)
+              AND ($3::uuid IS NULL OR s.service_id = $3) AND ($4::uuid IS NULL OR s.client_id = $4){only_subscriptions(ws, 's')}
             GROUP BY s.id, s.seq_no, c.company_name, v.name, r.name, r.position
             ORDER BY lower(c.company_name), s.seq_no, r.position""", [ws.id, today, f.get("serviceId"), f.get("clientId")]).rows
     subs: dict = {}
@@ -340,7 +342,7 @@ def task_report(ws, f, today):
               FROM service_tasks t JOIN client_subscriptions s ON s.id = t.subscription_id JOIN clients c ON c.id = s.client_id
               JOIN services v ON v.id = s.service_id LEFT JOIN users u ON u.id = t.assigned_user_id
              WHERE t.workspace_id = $1 AND t.due_date >= $2::date AND t.due_date <= $3::date
-               AND ($4::uuid IS NULL OR s.service_id = $4) AND ($5::uuid IS NULL OR t.assigned_user_id = $5)
+               AND ($4::uuid IS NULL OR s.service_id = $4) AND ($5::uuid IS NULL OR t.assigned_user_id = $5){only_subscriptions(ws, 's')}
              ORDER BY t.due_date, lower(c.company_name) LIMIT {LIMIT}""", [ws.id, start, end, f.get("serviceId"), f.get("staffId")]).rows
 
     def state(r):
@@ -360,11 +362,11 @@ def reminder_delivery(ws, f, today):
     kinds = {"subscription_reminder": "Reminder", "renewal_confirmation": "Renewal confirmation", "client_message": "Welcome, activation, cancellation", "statement": "Statement", "client_reminder": "Reminder (older flow)",
              "invoice": "Invoice", "receipt": "Receipt", "documents": "Documents"}
     found = query(
-        """SELECT template, count(*) FILTER (WHERE status = 'sent') AS sent, count(*) FILTER (WHERE status IN ('pending','processing')) AS waiting,
+        f"""SELECT template, count(*) FILTER (WHERE status = 'sent') AS sent, count(*) FILTER (WHERE status IN ('pending','processing')) AS waiting,
                   count(*) FILTER (WHERE status = 'failed') AS failed, count(*) FILTER (WHERE status IN ('skipped','cancelled')) AS stopped,
                   count(*) AS total
              FROM client_notification_logs
-            WHERE workspace_id = $1 AND (created_at AT TIME ZONE $2)::date >= $3::date AND (created_at AT TIME ZONE $2)::date <= $4::date
+            WHERE workspace_id = $1 AND (created_at AT TIME ZONE $2)::date >= $3::date AND (created_at AT TIME ZONE $2)::date <= $4::date{only_client_id(ws, 'client_notification_logs.client_id')}
             GROUP BY template ORDER BY template""", [ws.id, ws.timezone, start, end]).rows
     rows = [[kinds.get(r["template"], r["template"].replace("_", " ").capitalize()), "Email", int(r["sent"]), int(r["waiting"]),
              int(r["failed"]), int(r["stopped"]), int(r["total"])] for r in found]

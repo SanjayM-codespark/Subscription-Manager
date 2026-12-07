@@ -32,8 +32,8 @@ _MAP = {
     # visits and compliance tasks: Staff and Technicians only their own (see service_task_service)
     "tasks.read": [*_OAM, "member", "staff", "technician", "viewer"],
     "tasks.update": [*_OAM, "staff", "technician"], "tasks.manage": [*_OAM, "staff"],
-    # subscription dashboard and reports; not yet narrowed to own records, so staff do not have it
-    "insights.read": _WIDE,
+    # subscription dashboard and reports; for staff they cover only their own records
+    "insights.read": [*_WIDE, "staff"],
 }
 ASSIGNEE_PERMISSIONS = {"renewal.complete", "payment.write"}
 _RANK = {"owner": 4, "admin": 3, "manager": 2, "member": 1, "staff": 1, "accounts": 1, "technician": 1, "viewer": 1}

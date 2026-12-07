@@ -36,7 +36,7 @@ const MAP = {
   'tasks.read': [...OAM, 'member', 'staff', 'technician', 'viewer'],
   'tasks.update': [...OAM, 'staff', 'technician'],
   'tasks.manage': [...OAM, 'staff'],
-  'insights.read': WIDE,
+  'insights.read': [...WIDE, 'staff'],
 };
 
 /** `renewal` is optional: plain members may complete/pay only renewals assigned to them. */

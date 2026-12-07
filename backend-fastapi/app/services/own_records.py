@@ -7,6 +7,7 @@ is theirs when it, or its client, is. Another person's record answers 404, the s
 from __future__ import annotations
 
 from typing import Optional
+from uuid import UUID
 
 from app.core.errors import bad_request, not_found
 from app.database.session import pool
@@ -24,6 +25,32 @@ def client_clause(alias: str, n: int) -> str:
 def subscription_clause(alias: str, n: int) -> str:
     return (f"({alias}.assigned_user_id = ${n} OR EXISTS (SELECT 1 FROM clients oc "
             f"WHERE oc.id = {alias}.client_id AND oc.assigned_user_id = ${n}))")
+
+
+def _literal(ws, clause, alias: str) -> str:
+    """The clause as extra SQL with the user's id written in, for queries that add it to many places; "" for everyone else.
+    The id comes from the session and is parsed as a UUID before it is written."""
+    user_id = own_user(ws)
+    return f" AND {clause(alias, 0)}".replace("$0", f"'{UUID(str(user_id))}'") if user_id else ""
+
+
+def only_clients(ws, alias: str) -> str:
+    return _literal(ws, client_clause, alias)
+
+
+def only_subscriptions(ws, alias: str) -> str:
+    return _literal(ws, subscription_clause, alias)
+
+
+def only_client_id(ws, column: str) -> str:
+    """For a table that only has the client's id."""
+    mine = only_clients(ws, "oc0")
+    return f" AND EXISTS (SELECT 1 FROM clients oc0 WHERE oc0.id = {column}{mine})" if mine else ""
+
+
+def only_invoice_id(ws, column: str) -> str:
+    mine = only_client_id(ws, "oi0.client_id")
+    return f" AND EXISTS (SELECT 1 FROM invoices oi0 WHERE oi0.id = {column}{mine})" if mine else ""
 
 
 def assert_own(ws, *, client_id=None, subscription_id=None, document_id=None, invoice_id=None, db=pool) -> None:

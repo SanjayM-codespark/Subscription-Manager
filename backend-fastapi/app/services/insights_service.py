@@ -14,6 +14,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from app.database.session import query
 from app.services.billing_schedule_service import CYCLE_MONTHS
 from app.services.client_subscription_service import LIVE_RENEWAL
+from app.services.own_records import only_client_id, only_clients, only_invoice_id, only_subscriptions
 from app.utils.dates import add_days, add_months, today_in
 
 SOON_DAYS = 30
@@ -40,9 +41,12 @@ _ROWS = """SELECT b.due_date, b.amount, b.status,
  WHERE b.workspace_id = $1 AND b.currency = $2 AND b.status <> 'void'
    AND NOT (s.status = 'suspended' AND b.status = 'scheduled')"""
 
-_MONEY_IN = """SELECT payment_date, amount FROM client_payments WHERE workspace_id = $1 AND currency = $2
+def _money_in(ws) -> str:
+    return f"""SELECT payment_date, amount FROM client_payments
+                WHERE workspace_id = $1 AND currency = $2{only_client_id(ws, "client_payments.client_id")}
                UNION ALL
-               SELECT payment_date, amount FROM invoice_payments WHERE workspace_id = $1 AND currency = $2 AND client_payment_id IS NULL"""
+               SELECT payment_date, amount FROM invoice_payments
+                WHERE workspace_id = $1 AND currency = $2 AND client_payment_id IS NULL{only_invoice_id(ws, "invoice_payments.invoice_id")}"""
 
 _OPEN_INVOICES = """FROM invoices i JOIN clients c ON c.id = i.client_id
                    WHERE i.workspace_id = $1 AND i.currency = $2 AND i.status IN ('issued','partially_paid') AND i.due_date < $3::date"""
@@ -68,7 +72,10 @@ def dashboard(ws) -> dict:
     months = [add_months(month, n) for n in range(MONTHS)]
     past = [add_months(month, n - MONTHS + 1) for n in range(MONTHS)]
 
-    subs = query(_SUBS, [ws.id, today]).rows
+    subs = query(_SUBS + only_subscriptions(ws, "s"), [ws.id, today]).rows
+    bill_rows = _ROWS + only_subscriptions(ws, "s")
+    open_invoices = _OPEN_INVOICES + only_clients(ws, "c")
+    mine = only_clients(ws, "c")
     running = [s for s in subs if s["status"] != "suspended" and s["start_date"] <= today
                and (not s["expiry_date"] or s["expiry_date"] >= today)]
     upcoming = [s for s in subs if s["status"] != "suspended" and s["start_date"] > today]
@@ -83,19 +90,19 @@ def dashboard(ws) -> dict:
             mrr += (Decimal(s["total_amount"]) - Decimal(s["tax_amount"])) / span
 
     forecast = {r["m"]: r for r in query(
-        f"""SELECT to_char(due_date, 'YYYY-MM') AS m, sum(amount) AS due, sum(collected) AS collected FROM ({_ROWS}) r
+        f"""SELECT to_char(due_date, 'YYYY-MM') AS m, sum(amount) AS due, sum(collected) AS collected FROM ({bill_rows}) r
              WHERE due_date >= $3::date AND due_date < $4::date GROUP BY 1""", [ws.id, cur, month, add_months(month, MONTHS)]).rows}
     received = {r["m"]: r["total"] for r in query(
-        f"""SELECT to_char(payment_date, 'YYYY-MM') AS m, sum(amount) AS total FROM ({_MONEY_IN}) p
+        f"""SELECT to_char(payment_date, 'YYYY-MM') AS m, sum(amount) AS total FROM ({_money_in(ws)}) p
              WHERE payment_date >= $3::date AND payment_date < $4::date GROUP BY 1""", [ws.id, cur, past[0], add_months(month, 1)]).rows}
     this = forecast.get(month[:7], {})
     due, paid = Decimal(this.get("due") or 0), Decimal(this.get("collected") or 0)
 
-    overdue = query(f"SELECT count(*) AS n, COALESCE(sum(i.grand_total - i.amount_paid), 0) AS total {_OPEN_INVOICES}",
+    overdue = query(f"SELECT count(*) AS n, COALESCE(sum(i.grand_total - i.amount_paid), 0) AS total {open_invoices}",
                     [ws.id, cur, today]).rows[0]
-    overdue_rows = query(f"""SELECT i.id, i.invoice_number, c.company_name, i.due_date, i.grand_total - i.amount_paid AS balance {_OPEN_INVOICES}
+    overdue_rows = query(f"""SELECT i.id, i.invoice_number, c.company_name, i.due_date, i.grand_total - i.amount_paid AS balance {open_invoices}
                              ORDER BY i.due_date, i.invoice_number LIMIT {ROWS}""", [ws.id, cur, today]).rows
-    unbilled = query(f"SELECT count(*) AS n, COALESCE(sum(amount), 0) AS total FROM ({_ROWS}) r "
+    unbilled = query(f"SELECT count(*) AS n, COALESCE(sum(amount), 0) AS total FROM ({bill_rows}) r "
                      "WHERE status = 'scheduled' AND amount > 0 AND due_date <= $3::date", [ws.id, cur, today]).rows[0]
 
     # weeks of seven days starting today
@@ -106,16 +113,16 @@ def dashboard(ws) -> dict:
 
     # emails: what is waiting or was sent today, and what failed in the last 30 days
     queue = query(
-        """SELECT n.id, c.company_name, n.recipient_email, n.subject, n.status, n.last_error, n.next_attempt_at, n.created_at, COUNT(*) OVER() AS total
+        f"""SELECT n.id, c.company_name, n.recipient_email, n.subject, n.status, n.last_error, n.next_attempt_at, n.created_at, COUNT(*) OVER() AS total
              FROM client_notification_logs n JOIN clients c ON c.id = n.client_id
             WHERE n.workspace_id = $1 AND (
                   (n.status IN ('pending','processing') AND (n.next_attempt_at AT TIME ZONE $2)::date <= $3::date)
-               OR (n.status = 'sent' AND (n.sent_at AT TIME ZONE $2)::date = $3::date))
+               OR (n.status = 'sent' AND (n.sent_at AT TIME ZONE $2)::date = $3::date)){mine}
             ORDER BY n.created_at DESC LIMIT $4""", [ws.id, ws.timezone, today, ROWS]).rows
     failed = query(
-        """SELECT n.id, c.company_name, n.recipient_email, n.subject, n.status, n.last_error, n.created_at, COUNT(*) OVER() AS total
+        f"""SELECT n.id, c.company_name, n.recipient_email, n.subject, n.status, n.last_error, n.created_at, COUNT(*) OVER() AS total
              FROM client_notification_logs n JOIN clients c ON c.id = n.client_id
-            WHERE n.workspace_id = $1 AND n.status = 'failed' AND n.created_at > now() - interval '30 days'
+            WHERE n.workspace_id = $1 AND n.status = 'failed' AND n.created_at > now() - interval '30 days'{mine}
             ORDER BY n.created_at DESC LIMIT $2""", [ws.id, ROWS]).rows
 
     def mails(rows):
