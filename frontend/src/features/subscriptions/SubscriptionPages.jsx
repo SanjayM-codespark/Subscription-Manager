@@ -54,7 +54,7 @@ export function SubscriptionsPage() {
   return (
     <>
       <PageHeader icon="renew" title="Client Subscriptions" subtitle="Which client takes which service, and until when"
-        actions={can('clients.write') && <Link className="btn btn-primary" to={`${BASE}/new`}>Add subscription</Link>} />
+        actions={can('clients.write') && <div className="row">{can('clients.import') && <Link className="btn btn-secondary" to={`${BASE}/import`}>Import</Link>}<Link className="btn btn-primary" to={`${BASE}/new`}>Add subscription</Link></div>} />
       <Card pad={false}>
         <div className="filters">
           <Field label="Search" type="search" placeholder="Client, service or code" value={search} onChange={(e) => setSearch(e.target.value)} />

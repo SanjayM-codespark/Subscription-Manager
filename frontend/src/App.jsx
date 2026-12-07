@@ -21,6 +21,7 @@ import { ClientPaymentsPage } from './features/clientPayments/ClientPaymentsPage
 import { ReminderRulesPage } from './features/subscriptionReminders/ReminderRulesPage.jsx';
 import { CatalogueFormPage, CataloguePage } from './features/catalogue/CataloguePages.jsx';
 import { SubscriptionDetailPage, SubscriptionFormPage, SubscriptionsPage } from './features/subscriptions/SubscriptionPages.jsx';
+import { SubscriptionImportPage } from './features/subscriptions/SubscriptionImportPage.jsx';
 import { RenewalListPage } from './features/renewals/RenewalListPage.jsx';
 import { RenewalFormPage } from './features/renewals/RenewalFormPage.jsx';
 import { RenewalDetailPage } from './features/renewals/RenewalDetailPage.jsx';
@@ -83,6 +84,7 @@ export default function App() {
             <Route path="clients/:clientId/edit" element={<RequireAccess permission="clients.write"><ClientFormPage /></RequireAccess>} />
             <Route path="catalogue" element={<CataloguePage />} />
             <Route path="subscriptions" element={<SubscriptionsPage />} />
+            <Route path="subscriptions/import" element={<RequireAccess permission="clients.import"><SubscriptionImportPage /></RequireAccess>} />
             <Route path="subscriptions/new" element={<RequireAccess permission="clients.write"><SubscriptionFormPage /></RequireAccess>} />
             <Route path="subscriptions/:subscriptionId" element={<SubscriptionDetailPage />} />
             <Route path="subscriptions/:subscriptionId/edit" element={<RequireAccess permission="clients.write"><SubscriptionFormPage /></RequireAccess>} />

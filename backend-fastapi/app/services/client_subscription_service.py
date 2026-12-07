@@ -225,6 +225,12 @@ def create(ws, user, d: dict) -> dict:
                        list(values.values())).rows[0]["id"]
         schedule.sync(db, id_, today_in(ws.timezone))   # does nothing for a draft
         tasks.sync(db, id_, today_in(ws.timezone))
+        if d.get("billedUpTo"):   # set only by the import: billed before this system
+            db.query("UPDATE billing_schedules SET status = 'void' WHERE subscription_id = $1 AND status = 'scheduled' AND period_start <= $2",
+                     [id_, d["billedUpTo"]])
+        if "billedUpTo" in d:
+            db.query("UPDATE service_tasks SET status = 'cancelled' WHERE subscription_id = $1 AND status = 'scheduled' AND due_date < $2",
+                     [id_, today_in(ws.timezone)])
         log_activity(db, workspace_id=ws.id, client_id=d["clientId"], actor_id=user.id, action="client_subscription.created",
                      details={"id": id_, "service": service["name"], "status": values["status"]})
         return get_one(ws, id_, db)

@@ -249,6 +249,8 @@ export const clientImport = {
   send: (id, file, p) => http.post(imports(id), file, { params: clean({ ...p, fileName: file.name }), headers: { 'Content-Type': 'application/octet-stream' } }).then(unwrap),
   template: (id) => http.get(`${imports(id)}/template`, { responseType: 'blob' }).then((r) => r.data),
   export: (id) => http.get(`${imports(id)}/export`, { responseType: 'blob' }).then((r) => r.data),
+  sendSubscriptions: (id, file, p) => http.post(`${imports(id)}/subscriptions`, file, { params: clean({ ...p, fileName: file.name }), headers: { 'Content-Type': 'application/octet-stream' } }).then(unwrap),
+  subscriptionTemplate: (id) => http.get(`${imports(id)}/subscriptions/template`, { responseType: 'blob' }).then((r) => r.data),
 };
 
 const tasksBase = (id) => `${ws(id)}/service-tasks`;
