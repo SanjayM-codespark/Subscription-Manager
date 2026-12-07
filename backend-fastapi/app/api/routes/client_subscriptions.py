@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends
 from app.middleware.auth import AuthCtx, require_auth
 from app.middleware.workspace import WorkspaceCtx
 from app.schemas import client_subscriptions as S
+from app.services import client_message_service as messages
 from app.services import client_subscription_service as subs
 from app.services import subscription_renewal_service as renewals
 from app.services.clients_common import client_access
@@ -26,7 +27,10 @@ def list_subscriptions(workspaceId: UuidPath, q: S.SubscriptionListQ = Depends(q
 
 @router.post("")
 def create(workspaceId: UuidPath, body: S.SubscriptionCreate, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(WRITE)):
-    return created(subs.create(ws, auth.user, body.model_dump()))
+    item = subs.create(ws, auth.user, body.model_dump())
+    if body.activate:
+        messages.subscription_event(ws, auth.user, "activation", item["id"])
+    return created(item)
 
 
 @router.get("/{subscriptionId}")
@@ -46,7 +50,9 @@ def update(workspaceId: UuidPath, subscriptionId: UuidPath, body: S.Subscription
 
 @router.post("/{subscriptionId}/activate")
 def activate(workspaceId: UuidPath, subscriptionId: UuidPath, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(WRITE)):
-    return ok(subs.activate(ws, auth.user, subscriptionId))
+    item = subs.activate(ws, auth.user, subscriptionId)
+    messages.subscription_event(ws, auth.user, "activation", subscriptionId)
+    return ok(item)
 
 
 @router.post("/{subscriptionId}/renew")
@@ -66,4 +72,6 @@ def resume(workspaceId: UuidPath, subscriptionId: UuidPath, body: S.ResumeBody, 
 
 @router.post("/{subscriptionId}/cancel")
 def cancel(workspaceId: UuidPath, subscriptionId: UuidPath, body: S.CancelBody, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(WRITE)):
-    return ok(subs.cancel(ws, auth.user, subscriptionId, body.reason, body.effectiveDate))
+    item = subs.cancel(ws, auth.user, subscriptionId, body.reason, body.effectiveDate)
+    messages.subscription_event(ws, auth.user, "cancellation", subscriptionId)
+    return ok(item)

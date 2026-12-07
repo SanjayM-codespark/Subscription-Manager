@@ -60,6 +60,7 @@ class ClientBody(BaseModel):
     status: Optional[Literal["active", "inactive"]] = None
     notes: Optional[T(4000)] = None
     assignedUserId: Optional[Uuid] = None
+    sendWelcome: Optional[bool] = None   # empty = follow the company setting
 
 
 class ClientPatch(BaseModel):

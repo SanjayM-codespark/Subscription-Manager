@@ -316,7 +316,7 @@ def cancel(ws, user, id_, reason: str, effective: Optional[str]) -> dict:
         day = today_in(ws.timezone) if old["status"] == "draft" else (effective or today_in(ws.timezone))
         db.query("UPDATE client_subscriptions SET status = 'cancelled', cancel_reason = $2, cancel_date = $3, suspended_from = NULL WHERE id = $1", [id_, reason, day])
         db.query("UPDATE client_notification_logs SET status = 'cancelled' WHERE subscription_id = $1 AND status = 'pending' "
-                 "AND template = 'renewal_confirmation'", [id_])
+                 "AND template IN ('renewal_confirmation','client_message')", [id_])
         invoice_service.discard_drafts_from(db, ws.id, user.id, id_, day)
         schedule.void_from(db, id_, day)
         tasks.cancel_between(db, id_, day)

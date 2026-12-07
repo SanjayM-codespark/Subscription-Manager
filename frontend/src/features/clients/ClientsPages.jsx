@@ -92,6 +92,7 @@ function ClientForm({ initial }) {
   const assigns = can('clients.assign');
   const people = useAsync(() => (assigns ? workspaces.members(workspace.id) : Promise.resolve([])), [workspace.id, assigns]);
   const [assignee, setAssignee] = useState(initial?.assignedUserId ?? '');
+  const [welcome, setWelcome] = useState(''); // '' follows the company setting
   const navigate = useNavigate();
   const toast = useToast();
   const [serverError, setServerError] = useState('');
@@ -102,7 +103,7 @@ function ClientForm({ initial }) {
   const submit = async (v) => {
     setServerError('');
     try {
-      const body = { ...toBody(v), ...(assigns && (initial || assignee) ? { assignedUserId: assignee || null } : {}) };
+      const body = { ...toBody(v), ...(assigns && (initial || assignee) ? { assignedUserId: assignee || null } : {}), ...(!initial && welcome ? { sendWelcome: welcome === 'yes' } : {}) };
       const saved = initial ? await business.clients.update(workspace.id, initial.id, body) : await business.clients.create(workspace.id, body);
       toast.success(initial ? 'Client updated' : 'Client added');
       navigate(`${BASE}/clients/${saved.id}`);
@@ -122,6 +123,13 @@ function ClientForm({ initial }) {
           <Field label="Logo link (optional)" placeholder="https://" error={errors.logoUrl?.message} {...register('logoUrl')} />
           <Field label="GST number (optional)" error={errors.gstNumber?.message} {...register('gstNumber')} />
           <Field label="Status" as="select" {...register('status')}><option value="active">Active</option><option value="inactive">Inactive</option></Field>
+          {!initial && (
+            <Field label="Welcome email" as="select" value={welcome} onChange={(e) => setWelcome(e.target.value)}>
+              <option value="">Company setting</option>
+              <option value="yes">Send it</option>
+              <option value="no">Do not send</option>
+            </Field>
+          )}
           {assigns && (
             <Field label="Assigned staff" as="select" value={assignee} onChange={(e) => setAssignee(e.target.value)} hint="Staff see only the clients and subscriptions assigned to them.">
               <option value="">No one</option>

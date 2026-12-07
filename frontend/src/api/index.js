@@ -185,6 +185,11 @@ export const dailyDigest = {
   sendToMe: (id) => http.post(`${ws(id)}/daily-digest/send-to-me`).then(unwrap),
 };
 
+export const clientMessages = {
+  get: (id) => http.get(`${ws(id)}/client-messages`).then(unwrap),
+  save: (id, b) => http.put(`${ws(id)}/client-messages`, b).then(unwrap),
+};
+
 const subRem = (id) => `${ws(id)}/subscription-reminders`;
 export const subscriptionReminders = {
   overview: (id) => http.get(subRem(id)).then(unwrap),

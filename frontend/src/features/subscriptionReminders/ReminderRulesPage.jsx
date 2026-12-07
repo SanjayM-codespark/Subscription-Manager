@@ -1,4 +1,5 @@
 import { DigestCard } from '../dailyDigest/DigestCard.jsx';
+import { ClientMessagesCard } from './ClientMessagesCard.jsx';
 import { useState } from 'react';
 import { subscriptionReminders as api } from '../../api/index.js';
 import { apiError } from '../../api/client.js';
@@ -52,6 +53,8 @@ export function ReminderRulesPage() {
               </label>
               <p className="muted">{data.settings.enabled ? `On. At least ${data.settings.minGapHours} hours between two reminders to the same client.` : 'Off. Nothing is sent automatically; you can still send a reminder by hand.'}</p>
             </Card>
+
+            <ClientMessagesCard />
 
             <DigestCard />
 

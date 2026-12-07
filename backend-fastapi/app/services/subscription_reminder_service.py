@@ -60,6 +60,18 @@ TEMPLATES = {
                         "Dear {contact_person},\n\nYour visit for {service} ({task}) is confirmed for {task_date}." + _SIGN),
     "visit_done": ("Visit done", "task", _TASK, "Visit completed: {task}",
                    "Dear {contact_person},\n\nThe visit for your {service} ({task}) has been completed. Thank you." + _SIGN),
+    "client_welcome": ("Welcome client", "event", _COMMON, "Welcome to {company}",
+                       "Dear {contact_person},\n\nWelcome to {company}. We are glad to have you with us. "
+                       "Please contact us if you have any questions." + _SIGN),
+    "subscription_activated": ("Subscription activated", "event",
+                               (*_COMMON, "service", "subscription_number", "start_date", "expiry_date", "amount"),
+                               "Your {service} is active",
+                               "Dear {contact_person},\n\nYour {service} is now active ({subscription_number}).\n\n"
+                               "Start date: {start_date}\nExpiry date: {expiry_date}\nAmount per bill: {amount}\n\nThank you." + _SIGN),
+    "subscription_cancelled": ("Subscription cancelled", "event", (*_COMMON, "service", "subscription_number", "cancel_date"),
+                               "Your {service} has been cancelled",
+                               "Dear {contact_person},\n\nYour {service} ({subscription_number}) has been cancelled from {cancel_date}. "
+                               "Please contact us if this is not what you expected." + _SIGN),
     "renewal_confirmed": ("Renewal confirmed", "confirmation",
                           (*_COMMON, "service", "subscription_number", "start_date", "expiry_date", "amount"),
                           "{service} renewed until {expiry_date}",
@@ -273,7 +285,8 @@ def preview(ws, code: str, subject: str, body: str) -> dict:
                   "subscription_number": "SUB-0001", "expiry_date": "31 December 2026", "days": "7", "invoice_number": "INV-2026-0001",
                   "due_date": "1 January 2027", "amount": "MYR 1,000.00", "balance": "MYR 1,000.00",
                   "payment_instructions": "Payment details appear here.", "receipt_number": "RCP-2026-0001", "document": "Sample agreement", "start_date": "1 January 2027",
-                  "task": "Sample visit", "task_date": "5 January 2027", "pending_items": "Still needed: Sample item.", "assignee": "Sample Staff"}
+                  "task": "Sample visit", "task_date": "5 January 2027", "pending_items": "Still needed: Sample item.", "assignee": "Sample Staff",
+                  "cancel_date": "31 January 2027"}
     return {"subject": email_content.fill(subject, values), "body": email_content.fill(body, values), "sample": not real}
 
 
@@ -700,7 +713,7 @@ def log(ws, f: dict):
         """SELECT n.id, n.message_code, n.recipient_email, n.subject, n.status, n.origin, n.created_at, n.sent_at, n.last_error, c.company_name,
                   COUNT(*) OVER() AS total
              FROM client_notification_logs n JOIN clients c ON c.id = n.client_id
-            WHERE n.workspace_id = $1 AND n.template IN ('subscription_reminder','renewal_confirmation') ORDER BY n.created_at DESC, n.id""",
+            WHERE n.workspace_id = $1 AND n.template IN ('subscription_reminder','renewal_confirmation','client_message') ORDER BY n.created_at DESC, n.id""",
         [ws.id], f["page"], f["pageSize"])
     return [{"id": r["id"], "clientName": r["company_name"], "recipient": r["recipient_email"], "subject": r["subject"],
              "templateName": TEMPLATES.get(r["message_code"], (r["message_code"],))[0], "status": r["status"], "automatic": r["origin"] == "schedule",

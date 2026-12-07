@@ -244,7 +244,7 @@ def _client_skip_reason(db, n: dict) -> Optional[str]:
         # an invoice staff chose to email is a transactional message, not a reminder: the reminder opt-out does not apply
         inv = db.query("SELECT status FROM invoices WHERE id = $1", [n.get("invoice_id")]).rows
         return None if inv and inv[0]["status"] != "cancelled" else "invoice cancelled"
-    if n["template"] in ("receipt", "documents", "renewal_confirmation"):
+    if n["template"] in ("receipt", "documents", "renewal_confirmation", "client_message"):
         return None   # transactional, like an invoice email
     if n["template"] == "subscription_reminder":
         from app.services.subscription_reminder_service import stop_reason

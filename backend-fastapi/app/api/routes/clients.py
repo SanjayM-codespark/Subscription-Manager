@@ -9,6 +9,7 @@ from app.middleware.rate_limit import client_ip
 from app.middleware.workspace import WorkspaceCtx
 from app.schemas import clients as S
 from app.services import client_insight_service as insight
+from app.services import client_message_service as messages
 from app.services import client_services_service as services
 from app.services import clients_service as clients
 from app.services.audit import audit
@@ -44,7 +45,9 @@ def client_options(workspaceId: UuidPath, ws: WorkspaceCtx = Depends(READ)):
 
 @router.post("/clients")
 def create_client(workspaceId: UuidPath, request: Request, body: S.ClientBody, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(WRITE)):
-    return created(clients.create(ws, auth.user, body.model_dump(exclude_unset=True), client_ip(request)))
+    client = clients.create(ws, auth.user, body.model_dump(exclude_unset=True), client_ip(request))
+    messages.welcome(ws, auth.user, client["id"], body.sendWelcome)   # imports do not come this way, so they send nothing
+    return created(client)
 
 
 @router.get("/clients/{clientId}")
