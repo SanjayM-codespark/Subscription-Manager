@@ -190,6 +190,13 @@ export const clientMessages = {
   save: (id, b) => http.put(`${ws(id)}/client-messages`, b).then(unwrap),
 };
 
+export const workCalendar = {
+  get: (id) => http.get(`${ws(id)}/work-calendar`).then(unwrap),
+  saveWeek: (id, workingDays) => http.put(`${ws(id)}/work-calendar`, { workingDays }).then(unwrap),
+  addHoliday: (id, b) => http.post(`${ws(id)}/work-calendar/holidays`, b).then(unwrap),
+  removeHoliday: (id, hid) => http.delete(`${ws(id)}/work-calendar/holidays/${hid}`).then(unwrap),
+};
+
 const subRem = (id) => `${ws(id)}/subscription-reminders`;
 export const subscriptionReminders = {
   overview: (id) => http.get(subRem(id)).then(unwrap),
@@ -259,6 +266,7 @@ export const clientMoney = {
   sendStatement: (id, cid, b) => http.post(`${ws(id)}/client-statements/${cid}/send`, clean(b)).then(unwrap),
   deposits: (id, clientId) => http.get(`${ws(id)}/client-deposits`, { params: { clientId } }).then(unwrap),
   addDeposit: (id, b) => http.post(`${ws(id)}/client-deposits`, b).then(unwrap),
+  removeDeposit: (id, did) => http.delete(`${ws(id)}/client-deposits/${did}`).then(unwrap),
   moveDeposit: (id, did, b) => http.post(`${ws(id)}/client-deposits/${did}/movements`, b).then(unwrap),
 };
 

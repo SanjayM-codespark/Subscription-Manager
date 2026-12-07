@@ -1,5 +1,6 @@
 import { DigestCard } from '../dailyDigest/DigestCard.jsx';
 import { ClientMessagesCard } from './ClientMessagesCard.jsx';
+import { WorkCalendarCard } from './WorkCalendarCard.jsx';
 import { useState } from 'react';
 import { subscriptionReminders as api } from '../../api/index.js';
 import { apiError } from '../../api/client.js';
@@ -58,6 +59,8 @@ export function ReminderRulesPage() {
 
             <DigestCard />
 
+            <WorkCalendarCard />
+
             <Card icon="calendar" title="Rules" pad={false}>
               {manage && (
                 <div className="card-body">
@@ -65,7 +68,7 @@ export function ReminderRulesPage() {
                 </div>
               )}
               <DataTable caption="Reminder rules" rows={data.rules} showId={false} columns={[
-                { key: 'n', header: 'Rule', render: (r) => <><strong>{r.name}</strong><div className="muted">{RULE_KIND[r.type]}{r.isDefault ? ' · default' : ''} · sent at {r.sendTime}{r.skipWeekends ? ' · not on weekends' : ''}</div></> },
+                { key: 'n', header: 'Rule', render: (r) => <><strong>{r.name}</strong><div className="muted">{RULE_KIND[r.type]}{r.isDefault ? ' · default' : ''} · sent at {r.sendTime}{r.skipWeekends ? ' · not on days off' : ''}</div></> },
                 { key: 's', header: 'Reminders', render: (r) => (r.steps.length ? r.steps.map((s) => <div key={s.offsetDays}>{stepText(s, r.type)}</div>) : <span className="muted">None</span>) },
                 { key: 'a', header: 'Actions', render: (r) => manage && (
                   <div className="row">
@@ -161,7 +164,7 @@ export function RuleModal({ rule, onClose, onDone }) {
             {v.type === 'task' && <option value="task">Task (before the visit or task date)</option>}
           </Field>
           <Field label="Send time" type="time" value={v.sendTime} onChange={(e) => set({ sendTime: e.target.value })} />
-          <label className="checkbox"><input type="checkbox" checked={v.skipWeekends} onChange={(e) => set({ skipWeekends: e.target.checked })} />Move weekend sends to Monday</label>
+          <label className="checkbox"><input type="checkbox" checked={v.skipWeekends} onChange={(e) => set({ skipWeekends: e.target.checked })} />Move sends off weekends and holidays</label>
         </div>
         {v.steps.map((s, i) => (
           <fieldset key={i} className="form-grid">

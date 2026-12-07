@@ -3,7 +3,7 @@ import { business, clientMoney as api } from '../../api/index.js';
 import { apiError } from '../../api/client.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
-import { Async, Button, Card, EmptyState, Field, Modal } from '../../components/common/ui.jsx';
+import { Async, Button, Card, ConfirmDialog, EmptyState, Field, Modal } from '../../components/common/ui.jsx';
 import { DataTable } from '../../components/common/DataTable.jsx';
 import { useToast } from '../../components/common/Toast.jsx';
 import { downloadBlob, formatDate, formatMoney, todayISO } from '../../utils/format.js';
@@ -97,7 +97,13 @@ function Deposits({ clientId }) {
   const state = useAsync(() => api.deposits(workspace.id, clientId), [workspace.id, clientId]);
   const [modal, setModal] = useState(null); // 'add' or a deposit
   const write = can('invoices.write');
+  const toast = useToast();
+  const [removing, setRemoving] = useState(null);
   const done = () => { setModal(null); state.reload(); };
+  const remove = async () => {
+    try { await api.removeDeposit(workspace.id, removing.id); toast.success('Deposit deleted'); state.reload(); } catch (e) { toast.error(apiError(e).message); }
+    setRemoving(null);
+  };
   return (
     <Card icon="receipt" title="Deposits">
       <div className="stack">
@@ -111,11 +117,17 @@ function Deposits({ clientId }) {
                 { key: 'a', header: 'Received', render: (d) => formatMoney(d.amount, d.currency) },
                 { key: 'm', header: 'Refunds and deductions', render: (d) => (d.movements.length ? d.movements.map((m) => <div key={m.id}>{m.kind === 'refund' ? 'Refunded' : 'Deducted'} {formatMoney(m.amount, d.currency)} on {formatDate(m.date)}: {m.reason}</div>) : '—') },
                 { key: 'h', header: 'Still held', render: (d) => <strong>{formatMoney(d.held, d.currency)}</strong> },
-                { key: 'x', header: '', render: (d) => write && Number(d.held) > 0 && <Button size="sm" variant="secondary" aria-label={`Refund or deduct ${d.number}`} onClick={() => setModal(d)}>Refund / deduct</Button> },
+                { key: 'x', header: '', render: (d) => (
+                  <div className="row">
+                    {write && Number(d.held) > 0 && <Button size="sm" variant="secondary" aria-label={`Refund or deduct ${d.number}`} onClick={() => setModal(d)}>Refund / deduct</Button>}
+                    {can('invoices.manage') && d.movements.length === 0 && <Button size="sm" variant="secondary" icon="delete" aria-label={`Delete ${d.number}`} onClick={() => setRemoving(d)}>Delete</Button>}
+                  </div>
+                ) },
               ]} />
           )}
         </Async>
       </div>
+      {removing && <ConfirmDialog danger title={`Delete ${removing.number}?`} message="Use this only for a deposit entered by mistake." confirmLabel="Delete" onConfirm={remove} onClose={() => setRemoving(null)} />}
       {modal === 'add' && <DepositModal clientId={clientId} onClose={() => setModal(null)} onDone={done} />}
       {modal && modal !== 'add' && <MoveModal deposit={modal} onClose={() => setModal(null)} onDone={done} />}
     </Card>

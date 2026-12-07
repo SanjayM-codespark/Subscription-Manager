@@ -10,7 +10,7 @@ is still wanted (paid, cancelled, opted out) just before sending.
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from typing import Optional
 from zoneinfo import ZoneInfo
 
@@ -20,6 +20,7 @@ from app.database.session import pool, query, sqlstate, with_tx
 from app.notifications.client_email_templates import format_amount, long_date, text_to_html
 from app.notifications.mailer import send_mail
 from app.services import email_content
+from app.services import work_calendar_service as work_calendar
 from app.services.audit import audit
 from app.services.client_schedule import client_email_allowed, client_settings
 from app.utils.dates import add_days, diff_days, today_in
@@ -413,11 +414,13 @@ def _rules(db, workspace_id) -> tuple[dict, dict]:
     return {r["id"]: r for r in rows}, {r["rule_type"]: r for r in rows if r["is_default"]}
 
 
-def _send_day(anchor: str, offset: int, skip_weekends: bool) -> str:
-    day = add_days(anchor, offset)
-    while skip_weekends and date.fromisoformat(day).weekday() >= 5:
-        day = add_days(day, 1)
-    return day
+def _send_day(anchor: str, offset: int, move: bool, calendar: tuple) -> str:
+    """`move` is the rule's choice to avoid days off. A reminder due before the anchor never moves past it."""
+    wanted = add_days(anchor, offset)
+    if not move:
+        return wanted
+    day = work_calendar.move_to_working(wanted, calendar)
+    return work_calendar.move_to_working(wanted, calendar, -1) if offset < 0 and day > anchor else day
 
 
 # ================================================================== queueing
@@ -467,6 +470,7 @@ def _queue_workspace(db, ws_row: dict, now: datetime) -> int:
     rules, defaults = _rules(db, workspace_id)
     consent = client_settings(db, workspace_id)
     company = _company(db, workspace_id)[0]
+    days_off = work_calendar.load(db, workspace_id)
     targets = [("renewal", s, s["id"], None, s["expiry_date"]) for s in db.query(
         f"{_SUB_SQL} WHERE s.workspace_id = $1 AND s.status = 'active' AND s.expiry_date IS NOT NULL AND c.status = 'active' AND NOT {_RENEWED}", [workspace_id]).rows]
     targets += [("payment", i, i["subscription_id"], i["id"], i["due_date"]) for i in db.query(
@@ -480,7 +484,7 @@ def _queue_workspace(db, ws_row: dict, now: datetime) -> int:
         rule = rules.get(row.get(f"{kind}_rule_id")) or defaults.get(kind)
         if not rule or clock < rule["send_time"]:
             continue
-        due = [s for s in rule["steps"]["items"] if earliest <= _send_day(str(anchor), s["offsetDays"], rule["skip_weekends"]) <= today]
+        due = [s for s in rule["steps"]["items"] if earliest <= _send_day(str(anchor), s["offsetDays"], rule["skip_weekends"], days_off) <= today]
         if not due:
             continue
         step = max(due, key=lambda s: s["offsetDays"])   # after a gap, only the latest one
@@ -513,11 +517,12 @@ def _queue_tasks(db, workspace_id, today: str, earliest: str, clock: str, rule: 
     if not rule or clock < rule["send_time"]:
         return 0
     queued = 0
+    days_off = work_calendar.load(db, workspace_id)
     tasks = db.query(f"{_TASK_SQL} WHERE t.workspace_id = $1 AND t.status = ANY($2::text[]) AND s.status = 'active' AND c.status = 'active' "
                      "ORDER BY t.due_date", [workspace_id, list(_REMINDED_STATUSES)]).rows
     for task in tasks:
         anchor = str(task["due_date"])
-        due = [s for s in rule["steps"]["items"] if earliest <= _send_day(anchor, s["offsetDays"], rule["skip_weekends"]) <= today
+        due = [s for s in rule["steps"]["items"] if earliest <= _send_day(anchor, s["offsetDays"], rule["skip_weekends"], days_off) <= today
                and (s["offsetDays"] > 0 or today <= anchor)]   # a "before" reminder is useless after the day
         if not due:
             continue
@@ -674,11 +679,12 @@ def for_subscription(ws, subscription_id) -> dict:
     anchors = [("renewal", sub["expiry_date"], None, None)] if sub["expiry_date"] and not renewed else []
     anchors += [("payment", b["due_date"], b["invoice_id"], b["invoice_number"]) for b in bills]
     upcoming = []
+    days_off = work_calendar.load(pool, ws.id)
     if sub["status"] == "active":
         for kind, anchor, invoice_id, number in anchors:
             rule = rules.get(sub[f"{kind}_rule_id"]) or defaults.get(kind)
             for step in rule["steps"]["items"] if rule else []:
-                day = _send_day(str(anchor), step["offsetDays"], rule["skip_weekends"])
+                day = _send_day(str(anchor), step["offsetDays"], rule["skip_weekends"], days_off)
                 if day >= today:
                     upcoming.append({"type": kind, "sendDate": day, "anchorDate": anchor, "offsetDays": step["offsetDays"],
                                      "template": step["template"], "templateName": TEMPLATES[step["template"]][0], "invoiceId": invoice_id,
@@ -687,7 +693,7 @@ def for_subscription(ws, subscription_id) -> dict:
         task_rule = defaults.get("task")
         for task in query(f"{_TASK_SQL} WHERE t.subscription_id = $1 AND t.status = ANY($2::text[])", [subscription_id, list(_REMINDED_STATUSES)]).rows:
             for step in task_rule["steps"]["items"] if task_rule else []:
-                day = _send_day(str(task["due_date"]), step["offsetDays"], task_rule["skip_weekends"])
+                day = _send_day(str(task["due_date"]), step["offsetDays"], task_rule["skip_weekends"], days_off)
                 if day >= today:
                     upcoming.append({"type": "task", "sendDate": day, "anchorDate": task["due_date"], "offsetDays": step["offsetDays"],
                                      "template": step["template"], "templateName": f"{task['name']} reminder", "invoiceId": None,
