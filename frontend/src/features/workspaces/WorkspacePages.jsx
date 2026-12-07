@@ -113,6 +113,7 @@ export function TeamPage() {
             { key: 'e', header: 'Email', render: (m) => m.email },
             { key: 'r', header: 'Role', render: (m) => (manage && m.role !== 'owner' && rank[m.role] < mine ? (
               <select aria-label={`Role for ${m.fullName}`} value={m.role} onChange={(e) => changeRole(m, e.target.value)}>
+                {m.role === 'member' && <option value="member" disabled>{roleLabel('member')}</option>}
                 {ROLES.filter((r) => rank[r] < mine).map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}
               </select>
             ) : <Badge tone={m.role === 'owner' ? 'info' : 'neutral'}>{roleLabel(m.role)}</Badge>) },

@@ -21,7 +21,10 @@ const menu = (as) => {
 
 describe('user roles', () => {
   it('offers every role of the scope with a name and a rank', () => {
-    expect(ROLES.map(roleLabel)).toEqual(['Admin', 'Manager', 'Staff', 'Accounts', 'Technician', 'Viewer', 'Member (old role)']);
+    expect(ROLES.map(roleLabel)).toEqual(['Admin', 'Manager', 'Staff', 'Accounts', 'Technician', 'Viewer']);
+    // the old role is not offered any more, but someone who still has it is named correctly
+    expect(roleLabel('member')).toBe('Member (old role)');
+    expect(ROLE_RANK.member).toBeGreaterThan(0);
     ROLES.forEach((r) => expect(ROLE_RANK[r]).toBeGreaterThan(0));
   });
 

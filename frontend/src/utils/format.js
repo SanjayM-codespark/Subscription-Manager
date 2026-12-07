@@ -48,7 +48,8 @@ export const METHODS = [
 ];
 export const methodLabel = (m) => METHODS.find(([k]) => k === m)?.[1] ?? m;
 
-export const ROLES = ['admin', 'manager', 'staff', 'accounts', 'technician', 'viewer', 'member'];
+// 'member' is the old role: it cannot be given to anyone, but people who still have it keep their access and its name.
+export const ROLES = ['admin', 'manager', 'staff', 'accounts', 'technician', 'viewer'];
 export const ROLE_RANK = { owner: 4, admin: 3, manager: 2, staff: 1, accounts: 1, technician: 1, viewer: 1, member: 1 };
 export const roleLabel = (r) => ({ owner: 'Owner', admin: 'Admin', manager: 'Manager', staff: 'Staff', accounts: 'Accounts', technician: 'Technician', viewer: 'Viewer', member: 'Member (old role)' }[r] ?? r);
 

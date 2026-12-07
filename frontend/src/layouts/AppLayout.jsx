@@ -11,7 +11,7 @@ import { startAlerts } from '../utils/browserAlerts.js';
 import { notifyNotificationsChanged } from '../utils/notificationEvents.js';
 import { Bell } from './Bell.jsx';
 import { CreateWorkspaceModal } from '../features/workspaces/CreateWorkspaceModal.jsx';
-import { SHOW_OLD_SCREENS, SHOW_PERSONAL } from '../utils/oldScreens.js';
+import { SHOW_OLD_SCREENS, SHOW_OWN_RENEWALS, SHOW_PERSONAL } from '../utils/oldScreens.js';
 
 const Mark = () => <span className="brand-mark" aria-hidden><Icon name="confirm" /></span>;
 
@@ -45,7 +45,7 @@ export function Sidebar({ open, onNavigate }) {
             {SHOW_OLD_SCREENS && can('legacy.read') && link('/app/business/reports', 'Reports', 'reports')}
             {can('legacy.read') && link('/app/business/categories', 'Service Categories', 'categories')}
             {can('legacy.read') && link('/app/business/settings', 'Settings', 'settings')}
-            {can('renewal.read') && (<>
+            {SHOW_OWN_RENEWALS && can('renewal.read') && (<>
               <div className="nav-label">Our own renewals</div>
               {link('/app/renewals', 'Renewals', 'renewals')}
               {link('/app/payments', 'Payments', 'receipt')}
@@ -53,8 +53,8 @@ export function Sidebar({ open, onNavigate }) {
               {link('/app/notifications', 'My alerts', 'notifications-idle')}
             </>)}
             <div className="nav-label">Settings</div>
-            {can('renewal.read') && link('/app/categories', 'Categories', 'categories')}
-            {can('renewal.read') && link('/app/reminders', 'Reminders', 'reminders')}
+            {SHOW_OWN_RENEWALS && can('renewal.read') && link('/app/categories', 'Categories', 'categories')}
+            {SHOW_OWN_RENEWALS && can('renewal.read') && link('/app/reminders', 'Reminders', 'reminders')}
             {can('members.view') && link('/app/team', 'Team', 'team')}
           </>
         ) : !SHOW_PERSONAL ? (

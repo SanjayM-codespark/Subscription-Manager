@@ -66,4 +66,4 @@ class RoleBody(BaseModel):
 
 class InviteBody(BaseModel):
     email: Email
-    role: Role = "member"
+    role: Role = "viewer"
