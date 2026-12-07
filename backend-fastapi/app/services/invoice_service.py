@@ -1000,6 +1000,9 @@ def reminder_attachment(db, n: dict) -> Optional[dict]:
         return client_document_service.email_attachments(db, n)
     if n["audience"] != "client":
         return None
+    if n["template"] == "portal_link":
+        from app.services import client_portal_service
+        return client_portal_service.email_attachment(db, n)
     if n["template"] == "quotation":
         from app.services import quotation_service
         return quotation_service.email_attachment(db, n)

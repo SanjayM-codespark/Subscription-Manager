@@ -287,6 +287,27 @@ export const quotations = {
   decide: (id, sid, qid, status) => http.post(`${quotes(id, sid)}/${qid}/decision`, { status }).then(unwrap),
 };
 
+const asClient = (token) => ({ headers: { 'X-Portal-Token': token } });
+export const portal = {
+  overview: (token) => http.get('/portal', asClient(token)).then(unwrap),
+  file: (token, kind, id) => http.get(`/portal/${kind}/${id}/${kind === 'documents' ? 'file' : 'pdf'}`, { ...asClient(token), responseType: 'blob' }).then((r) => r.data),
+  pay: (token, id) => http.post(`/portal/invoices/${id}/pay`, {}, asClient(token)).then(unwrap),
+  verify: (token, proof) => http.post('/portal/payments/verify', proof, asClient(token)).then(unwrap),
+  answer: (token, id, status) => http.post(`/portal/quotations/${id}/decision`, { status }, asClient(token)).then(unwrap),
+};
+export const onlinePayments = {
+  settings: (id) => http.get(`${ws(id)}/online-payments`).then(unwrap),
+  save: (id, b) => http.put(`${ws(id)}/online-payments`, b).then(unwrap),
+  test: (id) => http.post(`${ws(id)}/online-payments/test`, {}).then(unwrap),
+};
+const portalOf = (id, cid) => `${ws(id)}/clients/${cid}/portal`;
+export const portalAccess = {
+  status: (id, cid) => http.get(portalOf(id, cid)).then(unwrap),
+  send: (id, cid) => http.post(`${portalOf(id, cid)}/send`, {}).then(unwrap),
+  revoke: (id, cid) => http.delete(portalOf(id, cid)).then(unwrap),
+  share: (id, cid, docId, visible) => http.put(`${portalOf(id, cid)}/documents/${docId}`, { visible }).then(unwrap),
+};
+
 export const clientMoney = {
   statementPdf: (id, cid, p) => http.get(`${ws(id)}/client-statements/${cid}`, { params: clean({ ...p, format: 'pdf' }), responseType: 'blob' }).then((r) => r.data),
   sendStatement: (id, cid, b) => http.post(`${ws(id)}/client-statements/${cid}/send`, clean(b)).then(unwrap),

@@ -359,7 +359,7 @@ def task_report(ws, f, today):
 # ------------------------------------------------------------------ messages
 def reminder_delivery(ws, f, today):
     start, end = f.get("from") or add_days(today, -30), f.get("to") or today
-    kinds = {"subscription_reminder": "Reminder", "renewal_confirmation": "Renewal confirmation", "client_message": "Welcome, activation, cancellation", "statement": "Statement", "quotation": "Quotation", "client_reminder": "Reminder (older flow)",
+    kinds = {"subscription_reminder": "Reminder", "renewal_confirmation": "Renewal confirmation", "client_message": "Welcome, activation, cancellation", "statement": "Statement", "quotation": "Quotation", "portal_link": "Portal link", "quotation_answer": "Quotation answer", "client_reminder": "Reminder (older flow)",
              "invoice": "Invoice", "receipt": "Receipt", "documents": "Documents"}
     found = query(
         f"""SELECT template, count(*) FILTER (WHERE status = 'sent') AS sent, count(*) FILTER (WHERE status IN ('pending','processing')) AS waiting,

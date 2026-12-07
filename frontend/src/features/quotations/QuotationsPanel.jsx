@@ -72,7 +72,7 @@ export function QuotationsPanel({ subscription, onRenewed }) {
               { key: 'n', header: 'Quotation', render: (q) => <><strong>{q.number}</strong><div className="muted">{formatDate(q.date)} · valid until {formatDate(q.validUntil)}</div></> },
               { key: 't', header: 'New term', render: (q) => `${formatDate(q.startDate)} to ${formatDate(q.expiryDate)}` },
               { key: 'a', header: 'Amount', render: (q) => <>{formatMoney(q.termTotal, q.currency)}<div className="muted">{formatMoney(q.totalPerBill, q.currency)} per bill</div></> },
-              { key: 's', header: 'Answer', render: (q) => { const [label, tone] = TONE[q.lapsed ? 'lapsed' : q.status]; return <Badge tone={tone}>{label}</Badge>; } },
+              { key: 's', header: 'Answer', render: (q) => { const [label, tone] = TONE[q.lapsed ? 'lapsed' : q.status]; return <><Badge tone={tone}>{label}</Badge>{q.answeredByClient && <div className="muted">By the client in the portal</div>}</>; } },
               { key: 'x', header: '', render: (q) => (
                 <div className="row">
                   <Button size="sm" variant="secondary" icon="pdf" aria-label={`Download ${q.number}`} onClick={async () => { try { downloadBlob(await api.pdf(workspace.id, subscription.id, q.id), `${q.number}.pdf`); } catch (e) { toast.error(apiError(e).message); } }}>PDF</Button>

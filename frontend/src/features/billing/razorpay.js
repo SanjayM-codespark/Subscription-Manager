@@ -25,7 +25,7 @@ export async function openCheckout(order, { onFailure } = {}) {
   return new Promise((resolve, reject) => {
     const rzp = new Razorpay({
       key: order.keyId, order_id: order.orderId, amount: order.amount, currency: order.currency,
-      name: 'Subscription Manager', description: order.description,
+      name: order.name || 'Subscription Manager', description: order.description,
       prefill: { name: order.prefill?.name, email: order.prefill?.email, contact: order.prefill?.contact },
       theme: { color: '#D71920' },
       handler: (response) => resolve({

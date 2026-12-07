@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, FastAPI, Request
@@ -67,6 +68,16 @@ def create_app() -> FastAPI:
             raise AppError(413, "PAYLOAD_TOO_LARGE", "Request too large")
         r = await run_in_threadpool(handle_webhook, body, request.headers.get("x-razorpay-signature"), request.headers.get("x-razorpay-event-id"))
         return JSONResp({"received": True, "duplicate": r["duplicate"]})
+
+    @root.post("/api/v1/portal/razorpay/webhook/{workspace_id}", tags=["client portal"])
+    async def client_payment_webhook(workspace_id: uuid.UUID, request: Request):
+        from starlette.concurrency import run_in_threadpool
+        from app.services.client_online_payment_service import webhook as handle
+        body = await request.body()
+        if len(body) > 1024 * 1024:
+            raise AppError(413, "PAYLOAD_TOO_LARGE", "Request too large")
+        await run_in_threadpool(handle, str(workspace_id), body, request.headers.get("x-razorpay-signature"))
+        return JSONResp({"received": True})
 
     @root.get("/health", tags=["health"])
     def health():

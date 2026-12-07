@@ -344,3 +344,6 @@ th[aria-sort] { color: var(--primary); }
 .placeholders > div { display: contents; }
 .placeholders dt, .placeholders dd { margin: 0; }
 .mail-preview { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); padding: .85rem 1rem; }
+
+/* client portal: a page without the app's side menu */
+.portal { max-width: 960px; margin: 0 auto; padding: 24px 16px; }

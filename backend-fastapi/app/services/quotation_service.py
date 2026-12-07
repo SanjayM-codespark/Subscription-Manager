@@ -29,6 +29,7 @@ def _dto(r: dict, today: str) -> dict:
     return {"id": r["id"], "number": _number(r["seq_no"]), "date": doc["date"], "startDate": doc["startDate"], "expiryDate": doc["expiryDate"],
             "unitPrice": r["unit_price"], "termMonths": r["term_months"], "totalPerBill": r["total_per_bill"], "termTotal": r["term_total"],
             "currency": r["currency"], "validUntil": r["valid_until"], "status": r["status"],
+            "answeredByClient": r["status"] != "open" and r["decided_by"] is None,
             "lapsed": r["status"] == "open" and str(r["valid_until"]) < today}
 
 

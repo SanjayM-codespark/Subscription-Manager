@@ -40,6 +40,7 @@ import { BillingOverview, BillingPlans, PlanEditor, BillingSettings, BillingSubs
 import { PlatformAudit, PlatformCompanies, PlatformConfig, PlatformDashboard, PlatformNotifications, PlatformUsers } from './features/platform-admin/PlatformPages.jsx';
 import { EmptyState } from './components/common/ui.jsx';
 import { useAuth } from './features/auth/AuthContext.jsx';
+import { PortalPage } from './features/portal/PortalPage.jsx';
 
 /** Remount page trees when the workspace changes so no stale data from the previous workspace can show. */
 /** Personal workspaces keep the personal dashboard; company workspaces open on the client renewal dashboard. */
@@ -68,6 +69,7 @@ export default function App() {
       <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
       <Route path="/privacy" element={<Privacy />} />
       <Route path="/terms" element={<Terms />} />
+      <Route path="/portal" element={<PortalPage />} />
 
       <Route path="/app" element={<RequireAuth><AppLayout /></RequireAuth>}>
         <Route element={<WorkspaceKeyedOutlet />}>

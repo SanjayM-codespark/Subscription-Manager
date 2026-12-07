@@ -1,5 +1,6 @@
 import { ClientMoney } from '../clientMoney/ClientMoney.jsx';
 import { DependentsPanel } from './DependentsPanel.jsx';
+import { PortalAccess } from '../portal/PortalAccess.jsx';
 import { ClientDetailsFields, ClientFieldsModal, detailRows, detailsBody, detailsFrom } from './ClientDetails.jsx';
 import { DocumentsPanel } from '../clientDocuments/DocumentsPanel.jsx';
 import { Fragment, useState } from 'react';
@@ -176,7 +177,7 @@ function ClientForm({ initial }) {
 // --------------------------------------------------------------- profile
 const TABS = [
   { value: 'overview', label: 'Overview' }, { value: 'services', label: 'Services and Renewals' }, { value: 'history', label: 'Renewal History' },
-  { value: 'payments', label: 'Payment History' }, { value: 'dependents', label: 'Dependents' }, { value: 'documents', label: 'Documents' }, { value: 'money', label: 'Statement and Deposits' }, { value: 'notes', label: 'Notes' },
+  { value: 'payments', label: 'Payment History' }, { value: 'dependents', label: 'Dependents' }, { value: 'documents', label: 'Documents' }, { value: 'money', label: 'Statement and Deposits' }, { value: 'portal', label: 'Client portal' }, { value: 'notes', label: 'Notes' },
 ];
 
 export function ClientProfilePage() {
@@ -209,7 +210,7 @@ export function ClientProfilePage() {
             </>
           )} />
         <Card pad={false}>
-          <Tabs label="Client sections" tabs={TABS.filter((t) => (can('legacy.read') || !['services', 'history', 'payments'].includes(t.value)) && (t.value !== 'money' || can('invoices.read')))} value={tab} onChange={setTab} />
+          <Tabs label="Client sections" tabs={TABS.filter((t) => (can('legacy.read') || !['services', 'history', 'payments'].includes(t.value)) && (t.value !== 'money' || can('invoices.read')) && (t.value !== 'portal' || writable))} value={tab} onChange={setTab} />
           <div className="card-body">
             {tab === 'overview' && <Overview c={c} reload={state.reload} writable={writable} />}
             {tab === 'services' && <ClientServices c={c} />}
@@ -218,6 +219,7 @@ export function ClientProfilePage() {
             {tab === 'dependents' && <DependentsPanel clientId={c.id} writable={writable} />}
             {tab === 'documents' && <DocumentsPanel clientId={c.id} />}
             {tab === 'money' && <ClientMoney clientId={c.id} />}
+            {tab === 'portal' && <PortalAccess clientId={c.id} />}
             {tab === 'notes' && <ClientNotes c={c} reload={state.reload} writable={writable} />}
           </div>
         </Card>

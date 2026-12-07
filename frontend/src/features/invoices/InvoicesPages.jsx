@@ -11,6 +11,7 @@ import { Icon } from '../../components/common/Icon.jsx';
 import { useToast } from '../../components/common/Toast.jsx';
 import { INVOICE_METHODS, INVOICE_STATUS, INVOICE_TYPES, NOTE_TONE, downloadBlob, formatDate, formatDateTime, formatMoney, todayISO } from '../../utils/format.js';
 import { BASE, ClientLink, useLookups } from '../clients/shared.jsx';
+import { OnlinePaymentCard } from './OnlinePaymentCard.jsx';
 
 const IBASE = `${BASE}/invoices`;
 const AMOUNT = /^\d{1,12}(\.\d{1,2})?$/;
@@ -587,6 +588,7 @@ export function InvoiceSettingsPage() {
     <>
       <PageHeader icon="settings" title="Invoice settings" subtitle="Your details on the invoice, numbering, tax, and automatic invoices for renewals" actions={<Link className="btn btn-secondary" to={IBASE}><Icon name="back" />Invoices</Link>} />
       <Async state={state}>{(s) => <SettingsForm initial={s} manage={can('invoices.manage')} onSaved={state.reload} />}</Async>
+      {can('invoices.manage') && <OnlinePaymentCard />}
     </>
   );
 }
