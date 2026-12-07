@@ -27,7 +27,7 @@ export function stepText(step, type) {
 export function ReminderRulesPage() {
   const { workspace, can } = useAuth();
   const toast = useToast();
-  const manage = can('invoices.manage');
+  const manage = can('reminder_rules.manage');
   const state = useAsync(() => Promise.all([api.overview(workspace.id), api.templates(workspace.id)]).then(([overview, templates]) => ({ ...overview, templates })), [workspace.id]);
   const [logPage, setLogPage] = useState(1);
   const log = useAsync(() => api.log(workspace.id, { page: logPage, pageSize: 10 }), [workspace.id, logPage]);

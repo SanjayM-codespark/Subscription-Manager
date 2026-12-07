@@ -574,6 +574,7 @@ class Clients(Base):
     gst_number: Mapped[Optional[str]] = mapped_column(Text)
     website_url: Mapped[Optional[str]] = mapped_column(Text)
     notes: Mapped[Optional[str]] = mapped_column(Text)
+    assigned_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid)
 
     users: Mapped['Users'] = relationship('Users', back_populates='clients')
     workspace: Mapped['Workspaces'] = relationship('Workspaces', back_populates='clients')
@@ -721,7 +722,7 @@ class ServiceCategories(Base):
 class WorkspaceInvitations(Base):
     __tablename__ = 'workspace_invitations'
     __table_args__ = (
-        CheckConstraint("role = ANY (ARRAY['admin'::text, 'manager'::text, 'member'::text])", name='workspace_invitations_role_check'),
+        CheckConstraint("role = ANY (ARRAY['admin'::text, 'manager'::text, 'member'::text, 'staff'::text, 'accounts'::text, 'technician'::text, 'viewer'::text])", name='workspace_invitations_role_check'),
         ForeignKeyConstraint(['invited_by'], ['users.id'], name='workspace_invitations_invited_by_fkey'),
         ForeignKeyConstraint(['workspace_id'], ['workspaces.id'], ondelete='CASCADE', name='workspace_invitations_workspace_id_fkey'),
         PrimaryKeyConstraint('id', name='workspace_invitations_pkey'),
@@ -749,7 +750,7 @@ class WorkspaceInvitations(Base):
 class WorkspaceMembers(Base):
     __tablename__ = 'workspace_members'
     __table_args__ = (
-        CheckConstraint("role = ANY (ARRAY['owner'::text, 'admin'::text, 'manager'::text, 'member'::text])", name='workspace_members_role_check'),
+        CheckConstraint("role = ANY (ARRAY['owner'::text, 'admin'::text, 'manager'::text, 'member'::text, 'staff'::text, 'accounts'::text, 'technician'::text, 'viewer'::text])", name='workspace_members_role_check'),
         CheckConstraint("status = ANY (ARRAY['active'::text, 'removed'::text])", name='workspace_members_status_check'),
         ForeignKeyConstraint(['user_id'], ['users.id'], ondelete='CASCADE', name='workspace_members_user_id_fkey'),
         ForeignKeyConstraint(['workspace_id'], ['workspaces.id'], ondelete='CASCADE', name='workspace_members_workspace_id_fkey'),

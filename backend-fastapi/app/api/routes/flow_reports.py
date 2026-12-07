@@ -17,7 +17,7 @@ from app.utils.validation import IsoDate, Uuid, UuidPath, query_params
 
 router = APIRouter(prefix="/workspaces/{workspaceId}/subscription-reports", tags=["reports"], dependencies=[Depends(require_auth)])
 
-READ = client_access("invoices.read")
+READ = client_access("insights.read")
 
 
 class ReportQ(BaseModel):

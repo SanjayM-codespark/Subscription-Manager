@@ -14,5 +14,5 @@ router = APIRouter(prefix="/workspaces/{workspaceId}/subscription-dashboard", ta
 
 
 @router.get("")
-def dashboard(workspaceId: UuidPath, ws: WorkspaceCtx = Depends(client_access("invoices.read"))):
+def dashboard(workspaceId: UuidPath, ws: WorkspaceCtx = Depends(client_access("insights.read"))):
     return ok(svc.dashboard(ws))

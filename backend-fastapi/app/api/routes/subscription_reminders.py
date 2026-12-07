@@ -9,19 +9,21 @@ from app.schemas import subscription_reminders as S
 from app.schemas.invoices import PageQ
 from app.services import subscription_reminder_service as svc
 from app.services.clients_common import client_access
+from app.services.own_records import assert_own
 from app.utils.http import created, ok
 from app.utils.validation import UuidPath, query_params
 
 router = APIRouter(prefix="/workspaces/{workspaceId}/subscription-reminders", tags=["subscription reminders"],
                    dependencies=[Depends(require_auth)])
 
-READ = client_access("clients.read")
-SEND = client_access("invoices.write")      # send now, skip: owner, admin, manager
-MANAGE = client_access("invoices.manage")   # rules and wording: owner, admin
+READ = client_access("clients.read")                     # the reminders of one subscription
+RULES = client_access("reminder_rules.read")             # rules, wording and the whole email log
+SEND = client_access("reminders.send")                   # send now, skip
+MANAGE = client_access("reminder_rules.manage")
 
 
 @router.get("")
-def overview(workspaceId: UuidPath, ws: WorkspaceCtx = Depends(READ)):
+def overview(workspaceId: UuidPath, ws: WorkspaceCtx = Depends(RULES)):
     return ok(svc.overview(ws))
 
 
@@ -53,7 +55,7 @@ def assign_service(workspaceId: UuidPath, serviceId: UuidPath, body: S.AssignBod
 
 
 @router.get("/templates")
-def templates(workspaceId: UuidPath, ws: WorkspaceCtx = Depends(READ)):
+def templates(workspaceId: UuidPath, ws: WorkspaceCtx = Depends(RULES)):
     return ok(svc.list_templates(ws))
 
 
@@ -79,11 +81,12 @@ def send_test(workspaceId: UuidPath, code: str, body: S.WordingBody, auth: AuthC
 
 @router.post("/send")
 def send_now(workspaceId: UuidPath, body: S.SendNowBody, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(SEND)):
+    assert_own(ws, subscription_id=body.subscriptionId, invoice_id=body.invoiceId)
     return ok(svc.send_now(ws, auth.user, code=body.template, subscription_id=body.subscriptionId, invoice_id=body.invoiceId))
 
 
 @router.get("/log")
-def reminder_log(workspaceId: UuidPath, q: PageQ = Depends(query_params(PageQ)), ws: WorkspaceCtx = Depends(READ)):
+def reminder_log(workspaceId: UuidPath, q: PageQ = Depends(query_params(PageQ)), ws: WorkspaceCtx = Depends(RULES)):
     items, meta = svc.log(ws, q.model_dump())
     return ok(items, meta)
 
@@ -94,7 +97,7 @@ def for_subscription(workspaceId: UuidPath, subscriptionId: UuidPath, ws: Worksp
 
 
 @router.put("/subscriptions/{subscriptionId}")
-def assign_subscription(workspaceId: UuidPath, subscriptionId: UuidPath, body: S.AssignBody, ws: WorkspaceCtx = Depends(SEND)):
+def assign_subscription(workspaceId: UuidPath, subscriptionId: UuidPath, body: S.AssignBody, ws: WorkspaceCtx = Depends(MANAGE)):
     svc.assign(ws, "client_subscriptions", subscriptionId, body.renewalRuleId, body.paymentRuleId)
     return ok({"saved": True})
 

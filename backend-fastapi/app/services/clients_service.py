@@ -3,10 +3,11 @@ from __future__ import annotations
 
 from typing import Optional
 
-from app.core.errors import AppError, conflict, not_found
+from app.core.errors import AppError, conflict, forbidden, not_found
 from app.database.session import pool, query, sqlstate, with_tx
 from app.services.client_schedule import client_settings, replan_scope
 from app.services.clients_common import client_code, log_activity
+from app.services.own_records import assert_member, client_clause, own_user
 from app.utils.dates import add_days, today_in
 from app.utils.pagination import like_pattern, page_rows
 
@@ -17,7 +18,7 @@ def client_dto(r) -> dict:
         "contactPerson": r["contact_person"], "primaryEmail": r["primary_email"], "secondaryEmail": r["secondary_email"],
         "phone": r["phone"], "altPhone": r["alt_phone"], "address": r["address"], "city": r["city"], "state": r["state"], "country": r["country"],
         "gstNumber": r["gst_number"], "websiteUrl": r["website_url"], "status": r["status"], "notes": r["notes"],
-        "createdAt": r["created_at"], "updatedAt": r["updated_at"],
+        "assignedUserId": r["assigned_user_id"], "createdAt": r["created_at"], "updatedAt": r["updated_at"],
     }
     if r.get("services") is not None:
         out.update({"services": int(r["services"]), "activeServices": int(r["active_services"]), "overdue": int(r["overdue"]),
@@ -28,7 +29,7 @@ def client_dto(r) -> dict:
 COLS = {
     "companyName": "company_name", "logoUrl": "logo_url", "contactPerson": "contact_person", "primaryEmail": "primary_email",
     "secondaryEmail": "secondary_email", "phone": "phone", "altPhone": "alt_phone", "address": "address", "city": "city", "state": "state",
-    "country": "country", "gstNumber": "gst_number", "websiteUrl": "website_url", "status": "status", "notes": "notes",
+    "country": "country", "gstNumber": "gst_number", "websiteUrl": "website_url", "status": "status", "notes": "notes", "assignedUserId": "assigned_user_id",
 }
 
 
@@ -39,9 +40,12 @@ def _dup_name(e: Exception) -> Exception:
 
 
 def create(ws, user, d: dict, ip=None) -> dict:
+    if own_user(ws):   # a client added by Staff is theirs
+        d = {**d, "assignedUserId": user.id}
     cols = [k for k in COLS if k in d]
 
     def run(db):
+        assert_member(db, ws.id, d.get("assignedUserId"))
         r = db.query(
             f"""INSERT INTO clients(workspace_id, created_by, {','.join(COLS[k] for k in cols)})
          VALUES ($1,$2,{','.join(f'${i + 3}' for i in range(len(cols)))}) RETURNING *""",
@@ -55,6 +59,10 @@ def create(ws, user, d: dict, ip=None) -> dict:
 
 
 def update(ws, user, id_, patch: dict) -> dict:
+    if own_user(ws):
+        patch = {key: v for key, v in patch.items() if key != "assignedUserId"}
+        if not patch:
+            raise forbidden("Ask a manager to change who this client is assigned to")
     cols = [k for k in COLS if k in patch]
 
     def run(db):
@@ -62,6 +70,7 @@ def update(ws, user, id_, patch: dict) -> dict:
         if not rows:
             raise not_found("Client not found")
         cur = rows[0]
+        assert_member(db, ws.id, patch.get("assignedUserId"))
         r = db.query(
             f"UPDATE clients SET {', '.join(f'{COLS[k]} = ${i + 3}' for i, k in enumerate(cols))} WHERE id = $1 AND workspace_id = $2 RETURNING *",
             [id_, ws.id, *[patch[k] for k in cols]]).rows[0]
@@ -94,6 +103,9 @@ def list_clients(ws, f: dict):
     if f.get("status"):
         params.append(f["status"])
         where.append(f"status = ${len(params)}")
+    if own_user(ws):
+        params.append(own_user(ws))
+        where.append(client_clause("x", len(params)))
     sql = f"""SELECT *, COUNT(*) OVER() AS total FROM (
       SELECT c.*, COALESCE(st.services, 0) AS services, COALESCE(st.active, 0) AS active_services, COALESCE(st.overdue, 0) AS overdue, st.next_expiry
         FROM clients c
@@ -109,7 +121,8 @@ def list_clients(ws, f: dict):
 
 def options(ws) -> list:
     """Compact list for dropdowns (no paging)."""
-    rows = query("SELECT id, seq_no, company_name, status FROM clients WHERE workspace_id = $1 ORDER BY lower(company_name)", [ws.id]).rows
+    rows = query(f"SELECT c.id, c.seq_no, c.company_name, c.status FROM clients c WHERE c.workspace_id = $1 "
+                 f"AND ($2::uuid IS NULL OR {client_clause('c', 2)}) ORDER BY lower(c.company_name)", [ws.id, own_user(ws)]).rows
     return [{"id": r["id"], "number": r["seq_no"], "name": r["company_name"], "status": r["status"]} for r in rows]
 
 
@@ -123,6 +136,7 @@ def get_one(ws, id_) -> dict:
     if not rows:
         raise not_found("Client not found")
     r = rows[0]
+    assigned = query("SELECT full_name FROM users WHERE id = $1", [r["assigned_user_id"]]).rows if r["assigned_user_id"] else []
     today = today_in(ws.timezone)
     soon = client_settings(pool, ws.id)["expiringSoonDays"]
     counts = query(
@@ -135,7 +149,7 @@ def get_one(ws, id_) -> dict:
     value = query("SELECT currency, SUM(total_amount) AS amount FROM client_services WHERE client_id = $1 AND workspace_id = $2 AND status <> 'cancelled' GROUP BY currency ORDER BY currency", [id_, ws.id])
     paid = query("SELECT currency, SUM(amount) AS amount FROM renewal_payments WHERE client_id = $1 AND workspace_id = $2 AND status IN ('paid','partially_paid') GROUP BY currency ORDER BY currency", [id_, ws.id])
     return {
-        **client_dto(r),
+        **client_dto(r), "assignedName": assigned[0]["full_name"] if assigned else None,
         "summary": {
             "totalServices": int(counts["total"]), "activeServices": int(counts["active"]), "upcomingRenewals": int(counts["upcoming"]),
             "overdueRenewals": int(counts["overdue"]), "completedRenewals": completed,

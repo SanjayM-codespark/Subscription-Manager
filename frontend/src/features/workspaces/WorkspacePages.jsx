@@ -13,7 +13,7 @@ import { useDebouncedValue, useListParams } from '../../hooks/useListParams.js';
 import { Icon } from '../../components/common/Icon.jsx';
 import { CurrencyField } from '../../components/common/CurrencyField.jsx';
 import { useToast } from '../../components/common/Toast.jsx';
-import { ROLES, formatDateTime, roleLabel } from '../../utils/format.js';
+import { ROLES, ROLE_RANK as rank, formatDateTime, roleLabel } from '../../utils/format.js';
 import { canonicalTimeZone, timeZones } from '../../utils/timezones.js';
 
 export function WorkspaceSettingsPage() {
@@ -94,11 +94,10 @@ export function TeamPage() {
   const [inviting, setInviting] = useState(false);
   const [removing, setRemoving] = useState(null);
   const manage = can('members.manage');
-  const rank = { owner: 4, admin: 3, manager: 2, member: 1 };
   const mine = rank[workspace.role];
 
   const changeRole = async (m, role) => { try { await api.setRole(wid, m.userId, role); toast.success('Role updated'); members.reload(); } catch (e) { toast.error(apiError(e).message); } };
-  const remove = async () => { try { await api.removeMember(wid, removing.userId); toast.success('Member removed'); setRemoving(null); members.reload(); } catch (e) { toast.error(apiError(e).message); } };
+  const remove = async (reassignTo) => { try { await api.removeMember(wid, removing.userId, reassignTo); toast.success('Member removed'); setRemoving(null); members.reload(); } catch (e) { toast.error(apiError(e).message); } };
   const revoke = async (id) => { try { await api.revokeInvite(wid, id); toast.success('Invitation revoked'); invites.reload(); } catch (e) { toast.error(apiError(e).message); } };
 
   return (
@@ -136,8 +135,28 @@ export function TeamPage() {
         </Card>
       )}
       {inviting && <InviteModal onClose={() => setInviting(false)} onDone={() => { setInviting(false); invites.reload(); }} />}
-      {removing && <ConfirmDialog danger title={`Remove ${removing.fullName}?`} message="They lose access immediately and renewals assigned to them become unassigned." confirmLabel="Remove" onConfirm={remove} onClose={() => setRemoving(null)} />}
+      {removing && <RemoveModal member={removing} onConfirm={remove} onClose={() => setRemoving(null)} />}
     </>
+  );
+}
+
+function RemoveModal({ member, onConfirm, onClose }) {
+  const { workspace } = useAuth();
+  const everyone = useAsync(() => api.members(workspace.id), [workspace.id]);
+  const [to, setTo] = useState('');
+  const company = workspace.type === 'company';
+  return (
+    <Modal title={`Remove ${member.fullName}?`} onClose={onClose} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant="danger" icon="delete" onClick={() => onConfirm(to || undefined)}>Remove</Button></>}>
+      <div className="stack">
+        <p style={{ margin: 0 }}>They lose access immediately. Renewals assigned to them become unassigned.</p>
+        {company && (
+          <Field label="Give their clients and subscriptions to" as="select" value={to} onChange={(e) => setTo(e.target.value)}>
+            <option value="">No one (leave unassigned)</option>
+            {(everyone.data ?? []).filter((m) => m.userId !== member.userId).map((m) => <option key={m.userId} value={m.userId}>{m.fullName} ({roleLabel(m.role)})</option>)}
+          </Field>
+        )}
+      </div>
+    </Modal>
   );
 }
 
@@ -147,10 +166,9 @@ function InviteModal({ onClose, onDone }) {
   const [serverError, setServerError] = useState('');
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(z.object({ email: z.string().trim().email('Enter a valid email'), role: z.enum(ROLES) })),
-    defaultValues: { email: '', role: 'member' },
+    defaultValues: { email: '', role: 'viewer' },
   });
-  const rank = { admin: 3, manager: 2, member: 1 };
-  const allowed = ROLES.filter((r) => (workspace.role === 'owner' ? true : rank[r] < ({ admin: 3, manager: 2, member: 1 }[workspace.role] ?? 0)));
+  const allowed = ROLES.filter((r) => (workspace.role === 'owner' ? true : rank[r] < (rank[workspace.role] ?? 0)));
   const submit = async (v) => {
     setServerError('');
     try { await api.invite(workspace.id, v); toast.success(`Invitation sent to ${v.email}`); onDone(); } catch (e) { setServerError(apiError(e).message); }

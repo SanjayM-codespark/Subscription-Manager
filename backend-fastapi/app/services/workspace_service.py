@@ -10,6 +10,7 @@ from app.database.session import pool, query, with_tx
 from app.notifications import email_templates as tpl
 from app.notifications.mailer import send_mail
 from app.services.audit import audit
+from app.services.own_records import assert_member
 from app.services.trial_service import remaining_days as trial_remaining
 from app.services.entitlements import (assert_feature, assert_within_limit, usage, user_entitlements,
                                        workspace_entitlements)
@@ -177,7 +178,7 @@ def change_role(workspace, actor, target_user_id, new_role, ip) -> None:
     with_tx(run)
 
 
-def remove_member(workspace, actor, target_user_id, ip) -> None:
+def remove_member(workspace, actor, target_user_id, ip, reassign_to=None) -> None:
     _assert_personal_isolated(workspace)
 
     def run(db):
@@ -198,6 +199,12 @@ def remove_member(workspace, actor, target_user_id, ip) -> None:
         db.query("UPDATE workspace_members SET status = 'removed' WHERE workspace_id = $1 AND user_id = $2", [workspace.id, target_user_id])
         db.query("UPDATE renewals SET assigned_user_id = NULL WHERE workspace_id = $1 AND assigned_user_id = $2", [workspace.id, target_user_id])
         db.query("UPDATE renewals SET owner_user_id = NULL WHERE workspace_id = $1 AND owner_user_id = $2", [workspace.id, target_user_id])
+        if reassign_to == target_user_id:
+            raise bad_request("Validation failed", {"reassignTo": "Choose someone else"})
+        assert_member(db, workspace.id, reassign_to, "reassignTo")
+        for table in ("clients", "client_subscriptions"):
+            db.query(f"UPDATE {table} SET assigned_user_id = $3 WHERE workspace_id = $1 AND assigned_user_id = $2",
+                     [workspace.id, target_user_id, reassign_to])
         db.query("UPDATE notifications SET status = 'cancelled' WHERE workspace_id = $1 AND user_id = $2 AND status = 'pending'", [workspace.id, target_user_id])
         audit(db, workspace_id=workspace.id, actor_id=actor["id"], action="member.left" if self_ else "member.removed",
               entity_type="user", entity_id=target_user_id, ip=ip)

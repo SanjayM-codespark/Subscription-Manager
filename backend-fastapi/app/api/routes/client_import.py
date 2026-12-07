@@ -20,7 +20,7 @@ from app.utils.validation import UuidPath, query_params
 
 router = APIRouter(prefix="/workspaces/{workspaceId}/client-import", tags=["clients"], dependencies=[Depends(require_auth)])
 
-WRITE = client_access("clients.write")
+WRITE = client_access("clients.import")
 MAX_BYTES = 5 * 1024 * 1024
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 

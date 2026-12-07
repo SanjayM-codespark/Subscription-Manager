@@ -26,32 +26,34 @@ export function Sidebar({ open, onNavigate }) {
         {company ? (
           <>
             <div className="nav-label">Business Management</div>
-            {link('/app', 'Dashboard', 'dashboard', true)}
-            {link('/app/business/subscription-dashboard', 'Subscription Dashboard', 'dashboard')}
+            {can('legacy.read') && link('/app', 'Dashboard', 'dashboard', true)}
+            {can('insights.read') && link('/app/business/subscription-dashboard', 'Subscription Dashboard', 'dashboard')}
             {link('/app/business/clients', 'Clients', 'clients')}
-            {link('/app/business/catalogue', 'Service Catalogue', 'categories')}
+            {can('catalogue.read') && link('/app/business/catalogue', 'Service Catalogue', 'categories')}
             {link('/app/business/subscriptions', 'Client Subscriptions', 'renew')}
-            {link('/app/business/services', 'Client Services', 'services')}
-            {link('/app/business/renewals', 'Renewals', 'renew')}
-            {link('/app/business/calendar', 'Renewal Calendar', 'calendar')}
-            {link('/app/business/invoices', 'Invoices', 'invoice')}
-            {link('/app/business/client-payments', 'Receipts & Credit', 'receipt')}
-            {link('/app/business/reminder-rules', 'Reminder Rules', 'reminders')}
-            {link('/app/business/payments', 'Payments', 'payments')}
-            {link('/app/business/notifications', 'Notifications', 'notifications')}
-            {link('/app/business/subscription-reports', 'Subscription Reports', 'reports')}
-            {link('/app/business/reports', 'Reports', 'reports')}
-            {link('/app/business/categories', 'Service Categories', 'categories')}
-            {link('/app/business/settings', 'Settings', 'settings')}
-            <div className="nav-label">Our own renewals</div>
-            {link('/app/renewals', 'Renewals', 'renewals')}
-            {link('/app/payments', 'Payments', 'receipt')}
-            {link('/app/reports', 'Reports', 'reports')}
-            {link('/app/notifications', 'My alerts', 'notifications-idle')}
+            {can('legacy.read') && link('/app/business/services', 'Client Services', 'services')}
+            {can('legacy.read') && link('/app/business/renewals', 'Renewals', 'renew')}
+            {can('legacy.read') && link('/app/business/calendar', 'Renewal Calendar', 'calendar')}
+            {can('invoices.read') && link('/app/business/invoices', 'Invoices', 'invoice')}
+            {can('invoices.read') && link('/app/business/client-payments', 'Receipts & Credit', 'receipt')}
+            {can('reminder_rules.read') && link('/app/business/reminder-rules', 'Reminder Rules', 'reminders')}
+            {can('legacy.read') && link('/app/business/payments', 'Payments', 'payments')}
+            {can('legacy.read') && link('/app/business/notifications', 'Notifications', 'notifications')}
+            {can('insights.read') && link('/app/business/subscription-reports', 'Subscription Reports', 'reports')}
+            {can('legacy.read') && link('/app/business/reports', 'Reports', 'reports')}
+            {can('legacy.read') && link('/app/business/categories', 'Service Categories', 'categories')}
+            {can('legacy.read') && link('/app/business/settings', 'Settings', 'settings')}
+            {can('renewal.read') && (<>
+              <div className="nav-label">Our own renewals</div>
+              {link('/app/renewals', 'Renewals', 'renewals')}
+              {link('/app/payments', 'Payments', 'receipt')}
+              {link('/app/reports', 'Reports', 'reports')}
+              {link('/app/notifications', 'My alerts', 'notifications-idle')}
+            </>)}
             <div className="nav-label">Settings</div>
-            {link('/app/categories', 'Categories', 'categories')}
-            {link('/app/reminders', 'Reminders', 'reminders')}
-            {link('/app/team', 'Team', 'team')}
+            {can('renewal.read') && link('/app/categories', 'Categories', 'categories')}
+            {can('renewal.read') && link('/app/reminders', 'Reminders', 'reminders')}
+            {can('members.view') && link('/app/team', 'Team', 'team')}
           </>
         ) : (
           <>

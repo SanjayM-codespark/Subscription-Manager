@@ -1,4 +1,4 @@
-import { Outlet, Route, Routes } from 'react-router-dom';
+import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { AppLayout, PlatformLayout } from './layouts/AppLayout.jsx';
 import { RequireAccess, RequireAuth, RequireOperator } from './routes/guards.jsx';
 import { Privacy, Terms } from './pages/public.jsx';
@@ -42,8 +42,10 @@ import { useAuth } from './features/auth/AuthContext.jsx';
 /** Remount page trees when the workspace changes so no stale data from the previous workspace can show. */
 /** Personal workspaces keep the personal dashboard; company workspaces open on the client renewal dashboard. */
 function Home() {
-  const { workspace } = useAuth();
-  return workspace?.type === 'company' ? <BusinessDashboard /> : <DashboardPage />;
+  const { workspace, can } = useAuth();
+  if (workspace?.type !== 'company') return <DashboardPage />;
+  // Staff and Technicians start on their subscriptions: the dashboard shows every client
+  return can('legacy.read') ? <BusinessDashboard /> : <Navigate to="/app/business/subscriptions" replace />;
 }
 
 function WorkspaceKeyed({ children }) {
@@ -72,7 +74,7 @@ export default function App() {
           <Route path="business" element={<RequireAccess company><Outlet /></RequireAccess>}>
             <Route index element={<BusinessDashboard />} />
             <Route path="clients" element={<ClientsPage />} />
-            <Route path="clients/import" element={<RequireAccess permission="clients.write"><ClientImportPage /></RequireAccess>} />
+            <Route path="clients/import" element={<RequireAccess permission="clients.import"><ClientImportPage /></RequireAccess>} />
             <Route path="clients/new" element={<RequireAccess permission="clients.write"><ClientFormPage /></RequireAccess>} />
             <Route path="clients/:clientId" element={<ClientProfilePage />} />
             <Route path="clients/:clientId/dashboard" element={<ClientDashboardPage />} />
@@ -82,8 +84,8 @@ export default function App() {
             <Route path="subscriptions/new" element={<RequireAccess permission="clients.write"><SubscriptionFormPage /></RequireAccess>} />
             <Route path="subscriptions/:subscriptionId" element={<SubscriptionDetailPage />} />
             <Route path="subscriptions/:subscriptionId/edit" element={<RequireAccess permission="clients.write"><SubscriptionFormPage /></RequireAccess>} />
-            <Route path="catalogue/new" element={<RequireAccess permission="clients.write"><CatalogueFormPage /></RequireAccess>} />
-            <Route path="catalogue/:serviceId" element={<RequireAccess permission="clients.write"><CatalogueFormPage /></RequireAccess>} />
+            <Route path="catalogue/new" element={<RequireAccess permission="catalogue.write"><CatalogueFormPage /></RequireAccess>} />
+            <Route path="catalogue/:serviceId" element={<RequireAccess permission="catalogue.write"><CatalogueFormPage /></RequireAccess>} />
             <Route path="services" element={<ServicesPage />} />
             <Route path="services/new" element={<RequireAccess permission="clients.write"><ServiceFormPage /></RequireAccess>} />
             <Route path="services/:serviceId" element={<ServiceDetailPage />} />

@@ -11,9 +11,15 @@ from app.core.errors import forbidden, not_found
 from app.database.session import pool
 from app.middleware.auth import SAFE, AuthCtx, require_auth
 from app.services.entitlements import assert_writable, workspace_entitlements
+from app.services.own_records import assert_own
 from app.utils.permissions import ASSIGNEE_PERMISSIONS, can
 
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
+
+
+def _id(value):
+    """A malformed id is left to the route's own validation."""
+    return value if value and _UUID.match(value) else None
 
 
 @dataclass
@@ -26,6 +32,7 @@ class WorkspaceCtx:
     role: str
     assigneeOnly: bool
     entitlements: dict = field(default_factory=dict)
+    own_user: str | None = None   # set for Staff: they see only their own records
 
 
 def workspace_access(permission: str, *, assignee: bool = False, allow_suspended: bool = False,
@@ -62,6 +69,11 @@ def workspace_access(permission: str, *, assignee: bool = False, allow_suspended
         ctx = WorkspaceCtx(id=ws["id"], name=ws["name"], type=ws["type"], timezone=ws["timezone"],
                            currency=ws["default_currency"], role=ws["role"], assigneeOnly=assignee_only)
         ctx.entitlements = workspace_entitlements(pool, ws["id"])
+        if ws["role"] == "staff":
+            ctx.own_user = auth.user.id
+            ids = request.path_params
+            assert_own(ctx, client_id=_id(ids.get("clientId")), subscription_id=_id(ids.get("subscriptionId")),
+                       document_id=_id(ids.get("documentId")), invoice_id=None)
         if request.method not in SAFE and not allow_restricted:
             assert_writable(ctx.entitlements)
         return ctx

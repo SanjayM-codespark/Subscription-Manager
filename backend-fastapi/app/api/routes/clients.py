@@ -25,6 +25,9 @@ router = APIRouter(prefix="/workspaces/{workspaceId}", tags=["clients"], depende
 READ = client_access("clients.read")
 WRITE = client_access("clients.write")
 MANAGE = client_access("clients.manage")
+# the older client-service screens; they show every record, so Staff and Technicians do not get them
+OLD_READ = client_access("legacy.read")
+OLD_WRITE = client_access("legacy.write")
 
 
 # ------------------------------------------------------------ clients
@@ -93,97 +96,97 @@ def client_activity(workspaceId: UuidPath, clientId: UuidPath, q: PageQ = Depend
 
 # ----------------------------------------------------------- services
 @router.get("/client-services")
-def list_services(workspaceId: UuidPath, q: S.ServiceListQ = Depends(query_params(S.ServiceListQ)), ws: WorkspaceCtx = Depends(READ)):
+def list_services(workspaceId: UuidPath, q: S.ServiceListQ = Depends(query_params(S.ServiceListQ)), ws: WorkspaceCtx = Depends(OLD_READ)):
     items, meta = services.list_services(ws, q.model_dump())
     return ok(items, meta)
 
 
 @router.get("/client-services/calendar")
-def calendar(workspaceId: UuidPath, q: S.CalendarQ = Depends(query_params(S.CalendarQ)), ws: WorkspaceCtx = Depends(READ)):
+def calendar(workspaceId: UuidPath, q: S.CalendarQ = Depends(query_params(S.CalendarQ)), ws: WorkspaceCtx = Depends(OLD_READ)):
     return ok(services.calendar(ws, q.month))
 
 
 @router.post("/client-services")
-def create_service(workspaceId: UuidPath, request: Request, body: S.ServiceCreate, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(WRITE)):
+def create_service(workspaceId: UuidPath, request: Request, body: S.ServiceCreate, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(OLD_WRITE)):
     return created(services.create(ws, auth.user, body.model_dump(exclude_unset=True), client_ip(request)))
 
 
 @router.get("/client-services/{serviceId}")
-def get_service(workspaceId: UuidPath, serviceId: UuidPath, ws: WorkspaceCtx = Depends(READ)):
+def get_service(workspaceId: UuidPath, serviceId: UuidPath, ws: WorkspaceCtx = Depends(OLD_READ)):
     return ok(services.get_one(ws, serviceId))
 
 
 @router.patch("/client-services/{serviceId}")
 def update_service(workspaceId: UuidPath, serviceId: UuidPath, request: Request, body: S.ServiceUpdate,
-                   auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(WRITE)):
+                   auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(OLD_WRITE)):
     return ok(services.update(ws, auth.user, serviceId, body.model_dump(exclude_unset=True), client_ip(request)))
 
 
 @router.post("/client-services/{serviceId}/cancel")
-def cancel_service(workspaceId: UuidPath, serviceId: UuidPath, request: Request, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(WRITE)):
+def cancel_service(workspaceId: UuidPath, serviceId: UuidPath, request: Request, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(OLD_WRITE)):
     return ok(services.cancel(ws, auth.user, serviceId, client_ip(request)))
 
 
 @router.post("/client-services/{serviceId}/reactivate")
-def reactivate_service(workspaceId: UuidPath, serviceId: UuidPath, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(WRITE)):
+def reactivate_service(workspaceId: UuidPath, serviceId: UuidPath, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(OLD_WRITE)):
     return ok(services.reactivate(ws, auth.user, serviceId))
 
 
 @router.post("/client-services/{serviceId}/renewal-pending")
-def renewal_pending(workspaceId: UuidPath, serviceId: UuidPath, body: S.PendingBody, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(WRITE)):
+def renewal_pending(workspaceId: UuidPath, serviceId: UuidPath, body: S.PendingBody, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(OLD_WRITE)):
     return ok(services.set_pending(ws, auth.user, serviceId, body.pending))
 
 
 @router.post("/client-services/{serviceId}/renew")
-def renew_service(workspaceId: UuidPath, serviceId: UuidPath, request: Request, body: S.RenewBody, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(WRITE)):
+def renew_service(workspaceId: UuidPath, serviceId: UuidPath, request: Request, body: S.RenewBody, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(OLD_WRITE)):
     d = body.model_dump(exclude_unset=True)
     d["payment"] = body.payment.model_dump()
     return created(services.renew(ws, auth.user, serviceId, d, client_ip(request)))
 
 
 @router.get("/client-services/{serviceId}/history")
-def service_history(workspaceId: UuidPath, serviceId: UuidPath, ws: WorkspaceCtx = Depends(READ)):
+def service_history(workspaceId: UuidPath, serviceId: UuidPath, ws: WorkspaceCtx = Depends(OLD_READ)):
     return ok(services.service_history(ws, serviceId))
 
 
 @router.get("/client-services/{serviceId}/reference")
-def service_reference(workspaceId: UuidPath, serviceId: UuidPath, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(WRITE)):
+def service_reference(workspaceId: UuidPath, serviceId: UuidPath, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(OLD_WRITE)):
     res = ok(services.reveal_reference(ws, auth.user, serviceId))
     res.headers["Cache-Control"] = "private, no-store"
     return res
 
 
 @router.post("/client-services/{serviceId}/send-reminder")
-def send_reminder(workspaceId: UuidPath, serviceId: UuidPath, body: S.ReminderBody, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(WRITE)):
+def send_reminder(workspaceId: UuidPath, serviceId: UuidPath, body: S.ReminderBody, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(OLD_WRITE)):
     return ok(services.resend(ws, auth.user, serviceId, body.audience))
 
 
 # ------------------------------------------------- renewal terms + payments
 @router.get("/service-renewals")
-def list_terms(workspaceId: UuidPath, q: S.TermListQ = Depends(query_params(S.TermListQ)), ws: WorkspaceCtx = Depends(READ)):
+def list_terms(workspaceId: UuidPath, q: S.TermListQ = Depends(query_params(S.TermListQ)), ws: WorkspaceCtx = Depends(OLD_READ)):
     items, meta = services.list_terms(ws, q.model_dump())
     return ok(items, meta)
 
 
 @router.post("/service-renewals/{termId}/payments")
-def record_payment(workspaceId: UuidPath, termId: UuidPath, body: S.RenewalPaymentBody, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(WRITE)):
+def record_payment(workspaceId: UuidPath, termId: UuidPath, body: S.RenewalPaymentBody, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(OLD_WRITE)):
     return created(services.record_payment(ws, auth.user, termId, body.model_dump()))
 
 
 @router.get("/renewal-payments")
-def list_renewal_payments(workspaceId: UuidPath, q: S.RenewalPaymentListQ = Depends(query_params(S.RenewalPaymentListQ)), ws: WorkspaceCtx = Depends(READ)):
+def list_renewal_payments(workspaceId: UuidPath, q: S.RenewalPaymentListQ = Depends(query_params(S.RenewalPaymentListQ)), ws: WorkspaceCtx = Depends(OLD_READ)):
     out = services.list_payments(ws, q.model_dump())
     return ok({"items": out["items"], "totals": out["totals"]}, out["meta"])
 
 
 @router.patch("/renewal-payments/{paymentId}")
-def update_renewal_payment(workspaceId: UuidPath, paymentId: UuidPath, body: S.PaymentPatch, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(WRITE)):
+def update_renewal_payment(workspaceId: UuidPath, paymentId: UuidPath, body: S.PaymentPatch, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(OLD_WRITE)):
     return ok(services.update_payment(ws, auth.user, paymentId, body.model_dump(exclude_unset=True)))
 
 
 # ------------------------------------------------- service categories
 @router.get("/service-categories")
-def list_service_categories(workspaceId: UuidPath, q: S.ServiceCategoriesQ = Depends(query_params(S.ServiceCategoriesQ)), ws: WorkspaceCtx = Depends(READ)):
+def list_service_categories(workspaceId: UuidPath, q: S.ServiceCategoriesQ = Depends(query_params(S.ServiceCategoriesQ)), ws: WorkspaceCtx = Depends(client_access("catalogue.read"))):
     return ok(services.list_categories(ws, include_inactive=q.includeInactive == "true" and can(ws.role, "clients.manage")))
 
 
@@ -205,18 +208,18 @@ def delete_service_category(workspaceId: UuidPath, categoryId: UuidPath, auth: A
 # ------------------------------------------------- notifications + settings
 @router.get("/client-notifications")
 def client_notifications(workspaceId: UuidPath, q: S.ClientNotificationsQ = Depends(query_params(S.ClientNotificationsQ)),
-                         auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(READ)):
+                         auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(OLD_READ)):
     items, meta = insight.list_notifications(ws, auth.user, can(ws.role, "clients.manage"), q.model_dump())
     return ok(items, meta)
 
 
 @router.post("/client-notifications/{notificationId}/retry")
-def retry_notification(workspaceId: UuidPath, notificationId: UuidPath, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(WRITE)):
+def retry_notification(workspaceId: UuidPath, notificationId: UuidPath, auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(OLD_WRITE)):
     return ok(insight.retry_notification(ws, auth.user, notificationId))
 
 
 @router.get("/client-settings")
-def get_settings(workspaceId: UuidPath, ws: WorkspaceCtx = Depends(READ)):
+def get_settings(workspaceId: UuidPath, ws: WorkspaceCtx = Depends(OLD_READ)):
     return ok(insight.get_settings(ws))
 
 
@@ -227,12 +230,12 @@ def put_settings(workspaceId: UuidPath, body: S.SettingsBody, auth: AuthCtx = De
 
 # ------------------------------------------------- dashboard + reports
 @router.get("/client-dashboard")
-def client_dashboard(workspaceId: UuidPath, q: S.DashboardQ = Depends(query_params(S.DashboardQ)), ws: WorkspaceCtx = Depends(READ)):
+def client_dashboard(workspaceId: UuidPath, q: S.DashboardQ = Depends(query_params(S.DashboardQ)), ws: WorkspaceCtx = Depends(OLD_READ)):
     return ok(insight.dashboard(ws, q.model_dump()))
 
 
 @router.get("/client-reports")
-def client_report_catalog(workspaceId: UuidPath, ws: WorkspaceCtx = Depends(READ)):
+def client_report_catalog(workspaceId: UuidPath, ws: WorkspaceCtx = Depends(OLD_READ)):
     return ok(insight.report_catalog())
 
 
@@ -243,7 +246,7 @@ ClientReportType = Literal["client_wise", "service_wise", "upcoming", "overdue",
 
 @router.get("/client-reports/{type}")
 def client_report(workspaceId: UuidPath, type: ClientReportType, request: Request, q: S.ClientReportQ = Depends(query_params(S.ClientReportQ)),
-                  auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(READ)):
+                  auth: AuthCtx = Depends(require_auth), ws: WorkspaceCtx = Depends(OLD_READ)):
     ent = ws.entitlements
     assert_feature_for_read(ent, "advancedReports")
     if q.format == "csv":

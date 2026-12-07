@@ -57,10 +57,13 @@ class TransferBody(BaseModel):
     userId: Uuid
 
 
+Role = Literal["admin", "manager", "staff", "accounts", "technician", "viewer", "member"]
+
+
 class RoleBody(BaseModel):
-    role: Literal["admin", "manager", "member"]
+    role: Role
 
 
 class InviteBody(BaseModel):
     email: Email
-    role: Literal["admin", "manager", "member"] = "member"
+    role: Role = "member"

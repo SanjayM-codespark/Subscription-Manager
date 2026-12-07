@@ -59,6 +59,7 @@ class ClientBody(BaseModel):
     websiteUrl: WebsiteUrl = None
     status: Optional[Literal["active", "inactive"]] = None
     notes: Optional[T(4000)] = None
+    assignedUserId: Optional[Uuid] = None
 
 
 class ClientPatch(BaseModel):
@@ -77,6 +78,7 @@ class ClientPatch(BaseModel):
     websiteUrl: WebsiteUrl = None
     status: Optional[Literal["active", "inactive"]] = None
     notes: Optional[T(4000)] = None
+    assignedUserId: Optional[Uuid] = None
 
     @model_validator(mode="after")
     def _some(self):

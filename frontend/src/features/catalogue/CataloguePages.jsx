@@ -22,7 +22,7 @@ export function CataloguePage() {
   const list = useListParams({ filters: ['status'] });
   const [search, setSearch] = useDebouncedValue(list.values.q, (q) => list.set({ q }));
   const state = useAsync(() => business.catalogue.list(workspace.id, list.query), [workspace.id, list.key]);
-  const write = can('clients.write');
+  const write = can('catalogue.write');
 
   const toggle = async (s) => {
     try {

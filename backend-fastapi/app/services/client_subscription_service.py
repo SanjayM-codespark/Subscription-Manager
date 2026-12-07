@@ -15,6 +15,7 @@ from app.services import invoice_service
 from app.services.billing_schedule_service import CYCLE_MONTHS, term_expiry
 from app.services.client_schedule import client_settings
 from app.services.clients_common import assert_in_workspace, log_activity
+from app.services.own_records import assert_own, own_user, subscription_clause
 from app.utils.dates import add_days, add_months, today_in
 from app.utils.pagination import like_pattern, page_rows
 
@@ -127,6 +128,9 @@ def _base(ws, db=pool) -> list:
 def list_subscriptions(ws, f: dict):
     params = _base(ws)
     inner = _SELECT
+    if own_user(ws):
+        params.append(own_user(ws))
+        inner += f" AND {subscription_clause('s', len(params))}"
     if f.get("clientId"):
         params.append(f["clientId"])
         inner += f" AND s.client_id = ${len(params)}"
@@ -195,6 +199,9 @@ def _values(d: dict, terms: dict, fields: list) -> dict:
 def create(ws, user, d: dict) -> dict:
     def run(db):
         assert_in_workspace(db, "clients", d["clientId"], ws.id, "client")
+        assert_own(ws, client_id=d["clientId"], db=db)
+        if own_user(ws):   # Staff cannot give work to someone else
+            d["assignedUserId"] = user.id
         rows = db.query("SELECT * FROM services WHERE id = $1 AND workspace_id = $2", [d["serviceId"], ws.id]).rows
         if not rows:
             raise bad_request("Unknown service")

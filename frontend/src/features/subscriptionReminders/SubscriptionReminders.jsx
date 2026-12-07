@@ -14,7 +14,7 @@ export function SubscriptionReminders({ subscriptionId }) {
   const toast = useToast();
   const state = useAsync(() => api.forSubscription(workspace.id, subscriptionId), [workspace.id, subscriptionId]);
   const [code, setCode] = useState('upcoming_renewal');
-  const write = can('invoices.write');
+  const write = can('reminders.send');
   const run = async (fn, message) => {
     try { const r = await fn(); if (message) toast.success(message(r)); state.reload(); } catch (e) { toast.error(apiError(e).message); }
   };
@@ -26,7 +26,7 @@ export function SubscriptionReminders({ subscriptionId }) {
             renewalRuleId: data.renewalRuleId, paymentRuleId: data.paymentRuleId, [key]: value || null,
           }), () => 'Rule saved');
           const ruleSelect = (type, key, label) => (
-            <Field label={label} as="select" disabled={!write} value={data[key] ?? ''} onChange={(e) => assign(key, e.target.value)}>
+            <Field label={label} as="select" disabled={!can('reminder_rules.manage')} value={data[key] ?? ''} onChange={(e) => assign(key, e.target.value)}>
               <option value="">Same as the service</option>
               {data.rules.filter((r) => r.type === type).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
             </Field>

@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { business } from '../../api/index.js';
+import { business, workspaces } from '../../api/index.js';
 import { apiError } from '../../api/client.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
@@ -13,7 +13,7 @@ import { Async, Badge, Button, Card, ConfirmDialog, EmptyState, Field, Modal, Pa
 import { DataTable } from '../../components/common/DataTable.jsx';
 import { Icon } from '../../components/common/Icon.jsx';
 import { useToast } from '../../components/common/Toast.jsx';
-import { formatDate, formatDateTime, formatMoney, moneyList, periodLabel } from '../../utils/format.js';
+import { formatDate, formatDateTime, formatMoney, moneyList, periodLabel, roleLabel } from '../../utils/format.js';
 import { BASE, ClientLink, PaymentStatusBadge, ServiceLink, ServiceStatusBadge, Tabs, TermStatusBadge } from './shared.jsx';
 
 const STATUS_TONE = { active: 'success', inactive: 'neutral' };
@@ -31,7 +31,7 @@ export function ClientsPage() {
   return (
     <>
       <PageHeader icon="clients" title="Clients" subtitle="The companies you sell services to"
-        actions={writable && <div className="row"><Link to={`${BASE}/clients/import`} className="btn btn-secondary"><Icon name="upload" />Import / Export</Link>{add}</div>} />
+        actions={writable && <div className="row">{can('clients.import') && <Link to={`${BASE}/clients/import`} className="btn btn-secondary"><Icon name="upload" />Import / Export</Link>}{add}</div>} />
       <Card pad={false}>
         <div className="filters">
           <Field label={<><Icon name="search" /> Search</>} type="search" placeholder="Company, contact, email or phone" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -50,8 +50,8 @@ export function ClientsPage() {
             { key: 'next', header: 'Next expiry', sortKey: 'expiry', render: (c) => formatDate(c.nextExpiry) },
             { key: 'over', header: 'Overdue', render: (c) => (c.overdue ? <Badge tone="danger" icon="error">{c.overdue}</Badge> : <span className="muted">0</span>) },
             { key: 'st', header: 'Status', render: (c) => <Badge tone={STATUS_TONE[c.status]}>{c.status === 'active' ? 'Active' : 'Inactive'}</Badge> },
-            { key: 'dash', header: 'Dashboard', render: (c) => <Link to={`${BASE}/clients/${c.id}/dashboard`} className="btn btn-secondary btn-sm" aria-label={`View ${c.companyName} dashboard`}><Icon name="dashboard" />View</Link> },
-          ]} />
+            can('legacy.read') && { key: 'dash', header: 'Dashboard', render: (c) => <Link to={`${BASE}/clients/${c.id}/dashboard`} className="btn btn-secondary btn-sm" aria-label={`View ${c.companyName} dashboard`}><Icon name="dashboard" />View</Link> },
+          ].filter(Boolean)} />
       </Card>
     </>
   );
@@ -88,7 +88,10 @@ export function ClientFormPage() {
 }
 
 function ClientForm({ initial }) {
-  const { workspace } = useAuth();
+  const { workspace, can } = useAuth();
+  const assigns = can('clients.assign');
+  const people = useAsync(() => (assigns ? workspaces.members(workspace.id) : Promise.resolve([])), [workspace.id, assigns]);
+  const [assignee, setAssignee] = useState(initial?.assignedUserId ?? '');
   const navigate = useNavigate();
   const toast = useToast();
   const [serverError, setServerError] = useState('');
@@ -99,7 +102,8 @@ function ClientForm({ initial }) {
   const submit = async (v) => {
     setServerError('');
     try {
-      const saved = initial ? await business.clients.update(workspace.id, initial.id, toBody(v)) : await business.clients.create(workspace.id, toBody(v));
+      const body = { ...toBody(v), ...(assigns && (initial || assignee) ? { assignedUserId: assignee || null } : {}) };
+      const saved = initial ? await business.clients.update(workspace.id, initial.id, body) : await business.clients.create(workspace.id, body);
       toast.success(initial ? 'Client updated' : 'Client added');
       navigate(`${BASE}/clients/${saved.id}`);
     } catch (e) {
@@ -118,6 +122,12 @@ function ClientForm({ initial }) {
           <Field label="Logo link (optional)" placeholder="https://" error={errors.logoUrl?.message} {...register('logoUrl')} />
           <Field label="GST number (optional)" error={errors.gstNumber?.message} {...register('gstNumber')} />
           <Field label="Status" as="select" {...register('status')}><option value="active">Active</option><option value="inactive">Inactive</option></Field>
+          {assigns && (
+            <Field label="Assigned staff" as="select" value={assignee} onChange={(e) => setAssignee(e.target.value)} hint="Staff see only the clients and subscriptions assigned to them.">
+              <option value="">No one</option>
+              {(people.data ?? []).map((m) => <option key={m.userId} value={m.userId}>{m.fullName} ({roleLabel(m.role)})</option>)}
+            </Field>
+          )}
         </div>
       </Card>
       <Card icon="email" title="Contact">
@@ -180,11 +190,11 @@ export function ClientProfilePage() {
               <Badge tone={STATUS_TONE[c.status]}>{c.status === 'active' ? 'Active' : 'Inactive'}</Badge>
               {writable && <Link className="btn btn-secondary" to={`${BASE}/clients/${c.id}/edit`}><Icon name="edit" />Edit</Link>}
               {writable && <Button variant="secondary" icon={c.status === 'active' ? 'cancel' : 'confirm'} onClick={() => setConfirm(true)}>{c.status === 'active' ? 'Deactivate' : 'Activate'}</Button>}
-              {writable && c.status === 'active' && <Link className="btn btn-primary" to={`${BASE}/services/new?clientId=${c.id}`}><Icon name="add" />Add service</Link>}
+              {can('legacy.write') && c.status === 'active' && <Link className="btn btn-primary" to={`${BASE}/services/new?clientId=${c.id}`}><Icon name="add" />Add service</Link>}
             </>
           )} />
         <Card pad={false}>
-          <Tabs label="Client sections" tabs={TABS} value={tab} onChange={setTab} />
+          <Tabs label="Client sections" tabs={can('legacy.read') ? TABS : TABS.filter((t) => !['services', 'history', 'payments'].includes(t.value))} value={tab} onChange={setTab} />
           <div className="card-body">
             {tab === 'overview' && <Overview c={c} reload={state.reload} writable={writable} />}
             {tab === 'services' && <ClientServices c={c} />}
@@ -205,22 +215,23 @@ export function ClientProfilePage() {
 }
 
 function Overview({ c, reload, writable }) {
+  const { can } = useAuth();
   const s = c.summary;
   const dl = (rows) => <dl className="kv">{rows.filter(([, v]) => v).map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}</dl>;
   return (
     <div className="stack">
-      <div className="stats">
+      {can('legacy.read') && <div className="stats">
         <div className="stat"><div className="stat-head"><Icon name="services" /><div className="label">Purchased services</div></div><div className="value">{s.totalServices}</div></div>
         <div className="stat"><div className="stat-head"><Icon name="success" /><div className="label">Active services</div></div><div className="value">{s.activeServices}</div></div>
         <div className="stat"><div className="stat-head"><Icon name="deadline" /><div className="label">Upcoming renewals</div></div><div className="value">{s.upcomingRenewals}</div></div>
         <div className="stat"><div className="stat-head"><Icon name="warning" /><div className="label">Overdue renewals</div></div><div className="value">{s.overdueRenewals}</div></div>
         <div className="stat"><div className="stat-head"><Icon name="renew" /><div className="label">Completed renewals</div></div><div className="value">{s.completedRenewals}</div></div>
         <div className="stat"><div className="stat-head"><Icon name="price" /><div className="label">Total renewal amount</div></div><div className="value-sm">{moneyList(s.renewalAmount)}</div></div>
-      </div>
+      </div>}
       <div className="grid grid-2">
         <Card icon="info" title="Client information">
           {dl([
-            ['Contact person', c.contactPerson], ['Primary email', c.primaryEmail], ['Secondary email', c.secondaryEmail], ['Phone', c.phone], ['Alternative phone', c.altPhone],
+            ['Assigned to', c.assignedName], ['Contact person', c.contactPerson], ['Primary email', c.primaryEmail], ['Secondary email', c.secondaryEmail], ['Phone', c.phone], ['Alternative phone', c.altPhone],
             ['Address', [c.address, c.city, c.state, c.country].filter(Boolean).join(', ')], ['GST number', c.gstNumber],
             ['Website', c.websiteUrl && <a href={c.websiteUrl} target="_blank" rel="noreferrer">{c.websiteUrl}</a>], ['Created', formatDateTime(c.createdAt)], ['Last updated', formatDateTime(c.updatedAt)],
           ])}

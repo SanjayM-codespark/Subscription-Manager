@@ -13,8 +13,8 @@ from app.utils.validation import UuidPath, query_params
 
 router = APIRouter(prefix="/workspaces/{workspaceId}/catalogue-services", tags=["catalogue"], dependencies=[Depends(require_auth)])
 
-READ = client_access("clients.read")
-WRITE = client_access("clients.write")
+READ = client_access("catalogue.read")
+WRITE = client_access("catalogue.write")
 
 
 @router.get("")

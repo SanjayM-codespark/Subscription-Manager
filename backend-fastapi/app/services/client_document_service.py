@@ -15,6 +15,7 @@ from app.core.config import env
 from app.core.errors import AppError, bad_request, conflict, not_found
 from app.database.session import pool, query, with_tx
 from app.services.audit import audit
+from app.services.own_records import assert_own
 from app.services.client_schedule import client_email_allowed, client_settings
 from app.services.clients_common import log_activity
 from app.utils.dates import today_in
@@ -99,6 +100,7 @@ def _dto(r: dict, today: str) -> dict:
 def list_documents(ws, *, client_id=None, subscription_id=None) -> list:
     if not client_id and not subscription_id:
         raise bad_request("Choose a client or a subscription")
+    assert_own(ws, client_id=client_id, subscription_id=subscription_id)
     column, value = ("d.subscription_id", subscription_id) if subscription_id else ("d.client_id", client_id)
     today = today_in(ws.timezone)
     return [_dto(r, today) for r in query(f"{_LIST} AND {column} = $2 ORDER BY d.seq_no DESC", [ws.id, value]).rows]
@@ -117,6 +119,7 @@ def get_one(ws, document_id) -> dict:
 
 
 def create(ws, user, meta: dict, data: bytes) -> dict:
+    assert_own(ws, client_id=meta["clientId"], subscription_id=meta.get("subscriptionId"))
     name = clean_name(meta["fileName"])
     _dates(meta.get("issueDate"), meta.get("expiryDate"))
 
@@ -208,6 +211,8 @@ def checklist(ws, subscription_id) -> list:
 
 # ------------------------------------------------------------------ email
 def queue_email(ws, user, body: dict) -> dict:
+    for document_id in body["documentIds"]:
+        assert_own(ws, document_id=document_id)
     """Emails the chosen documents of one client to that client."""
     ids = list(dict.fromkeys(body["documentIds"]))
 

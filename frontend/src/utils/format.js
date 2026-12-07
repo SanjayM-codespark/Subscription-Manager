@@ -48,8 +48,9 @@ export const METHODS = [
 ];
 export const methodLabel = (m) => METHODS.find(([k]) => k === m)?.[1] ?? m;
 
-export const ROLES = ['admin', 'manager', 'member'];
-export const roleLabel = (r) => ({ owner: 'Owner', admin: 'Admin', manager: 'Manager', member: 'Member' }[r] ?? r);
+export const ROLES = ['admin', 'manager', 'staff', 'accounts', 'technician', 'viewer', 'member'];
+export const ROLE_RANK = { owner: 4, admin: 3, manager: 2, staff: 1, accounts: 1, technician: 1, viewer: 1, member: 1 };
+export const roleLabel = (r) => ({ owner: 'Owner', admin: 'Admin', manager: 'Manager', staff: 'Staff', accounts: 'Accounts', technician: 'Technician', viewer: 'Viewer', member: 'Member (old role)' }[r] ?? r);
 
 export const CONDITION = {
   upcoming: { label: 'Upcoming', tone: 'info', icon: 'deadline' },

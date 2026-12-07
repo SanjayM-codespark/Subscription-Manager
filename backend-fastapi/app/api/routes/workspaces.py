@@ -1,3 +1,5 @@
+from typing import Optional
+
 from fastapi import APIRouter, Depends, Request
 
 from app.middleware.auth import AuthCtx, require_auth
@@ -32,14 +34,14 @@ def accept_invitation(request: Request, body: TokenBody, auth: AuthCtx = Depends
 
 
 @router.get("/{workspaceId}")
-def get_workspace(workspaceId: UuidPath, ws: WorkspaceCtx = Depends(workspace_access("renewal.read", allow_suspended=True))):
+def get_workspace(workspaceId: UuidPath, ws: WorkspaceCtx = Depends(workspace_access("members.read", allow_suspended=True))):
     return ok(svc.get(ws.id, ws.role))
 
 
 # What this workspace's subscription allows and how much of it is used (drives the plan banner and disabled buttons).
 @router.get("/{workspaceId}/entitlements")
 def entitlements(workspaceId: UuidPath, auth: AuthCtx = Depends(require_auth),
-                 ws: WorkspaceCtx = Depends(workspace_access("renewal.read", allow_suspended=True))):
+                 ws: WorkspaceCtx = Depends(workspace_access("members.read", allow_suspended=True))):
     return ok(svc.entitlement_summary(ws, auth.user.id))
 
 
@@ -80,9 +82,9 @@ def change_role(workspaceId: UuidPath, userId: UuidPath, request: Request, body:
 
 
 @router.delete("/{workspaceId}/members/{userId}")
-def remove_member(workspaceId: UuidPath, userId: UuidPath, request: Request, auth: AuthCtx = Depends(require_auth),
+def remove_member(workspaceId: UuidPath, userId: UuidPath, request: Request, reassignTo: Optional[UuidPath] = None, auth: AuthCtx = Depends(require_auth),
                   ws: WorkspaceCtx = Depends(workspace_access("members.manage", allow_restricted=True))):
-    svc.remove_member(ws, {"id": auth.user.id, "role": ws.role}, userId, client_ip(request))
+    svc.remove_member(ws, {"id": auth.user.id, "role": ws.role}, userId, client_ip(request), reassignTo)
     return ok({"removed": True})
 
 
