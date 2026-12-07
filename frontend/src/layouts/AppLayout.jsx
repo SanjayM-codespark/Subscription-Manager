@@ -11,6 +11,7 @@ import { startAlerts } from '../utils/browserAlerts.js';
 import { notifyNotificationsChanged } from '../utils/notificationEvents.js';
 import { Bell } from './Bell.jsx';
 import { CreateWorkspaceModal } from '../features/workspaces/CreateWorkspaceModal.jsx';
+import { SHOW_OLD_SCREENS } from '../utils/oldScreens.js';
 
 const Mark = () => <span className="brand-mark" aria-hidden><Icon name="confirm" /></span>;
 
@@ -26,22 +27,22 @@ export function Sidebar({ open, onNavigate }) {
         {company ? (
           <>
             <div className="nav-label">Business Management</div>
-            {can('legacy.read') && link('/app', 'Dashboard', 'dashboard', true)}
+            {SHOW_OLD_SCREENS && can('legacy.read') && link('/app', 'Dashboard', 'dashboard', true)}
             {can('insights.read') && link('/app/business/subscription-dashboard', 'Subscription Dashboard', 'dashboard')}
             {link('/app/business/clients', 'Clients', 'clients')}
             {can('catalogue.read') && link('/app/business/catalogue', 'Service Catalogue', 'categories')}
             {link('/app/business/subscriptions', 'Client Subscriptions', 'renew')}
             {can('tasks.read') && link('/app/business/tasks', 'Service Tasks', 'calendar')}
-            {can('legacy.read') && link('/app/business/services', 'Client Services', 'services')}
-            {can('legacy.read') && link('/app/business/renewals', 'Renewals', 'renew')}
-            {can('legacy.read') && link('/app/business/calendar', 'Renewal Calendar', 'calendar')}
+            {SHOW_OLD_SCREENS && can('legacy.read') && link('/app/business/services', 'Client Services', 'services')}
+            {SHOW_OLD_SCREENS && can('legacy.read') && link('/app/business/renewals', 'Renewals', 'renew')}
+            {SHOW_OLD_SCREENS && can('legacy.read') && link('/app/business/calendar', 'Renewal Calendar', 'calendar')}
             {can('invoices.read') && link('/app/business/invoices', 'Invoices', 'invoice')}
             {can('invoices.read') && link('/app/business/client-payments', 'Receipts & Credit', 'receipt')}
             {can('reminder_rules.read') && link('/app/business/reminder-rules', 'Reminder Rules', 'reminders')}
-            {can('legacy.read') && link('/app/business/payments', 'Payments', 'payments')}
+            {SHOW_OLD_SCREENS && can('legacy.read') && link('/app/business/payments', 'Payments', 'payments')}
             {can('legacy.read') && link('/app/business/notifications', 'Notifications', 'notifications')}
             {can('insights.read') && link('/app/business/subscription-reports', 'Subscription Reports', 'reports')}
-            {can('legacy.read') && link('/app/business/reports', 'Reports', 'reports')}
+            {SHOW_OLD_SCREENS && can('legacy.read') && link('/app/business/reports', 'Reports', 'reports')}
             {can('legacy.read') && link('/app/business/categories', 'Service Categories', 'categories')}
             {can('legacy.read') && link('/app/business/settings', 'Settings', 'settings')}
             {can('renewal.read') && (<>

@@ -40,6 +40,7 @@ import { BillingOverview, BillingPlans, PlanEditor, BillingSettings, BillingSubs
 import { PlatformAudit, PlatformCompanies, PlatformConfig, PlatformDashboard, PlatformNotifications, PlatformUsers } from './features/platform-admin/PlatformPages.jsx';
 import { EmptyState } from './components/common/ui.jsx';
 import { useAuth } from './features/auth/AuthContext.jsx';
+import { SHOW_OLD_SCREENS } from './utils/oldScreens.js';
 import { PortalPage } from './features/portal/PortalPage.jsx';
 
 /** Remount page trees when the workspace changes so no stale data from the previous workspace can show. */
@@ -47,6 +48,7 @@ import { PortalPage } from './features/portal/PortalPage.jsx';
 function Home() {
   const { workspace, can } = useAuth();
   if (workspace?.type !== 'company') return <DashboardPage />;
+  if (!SHOW_OLD_SCREENS) return <Navigate to={`/app/business/${can('insights.read') ? 'subscription-dashboard' : 'subscriptions'}`} replace />;
   // Staff and Technicians start on their subscriptions: the dashboard shows every client
   return can('legacy.read') ? <BusinessDashboard /> : <Navigate to="/app/business/subscriptions" replace />;
 }
@@ -76,7 +78,7 @@ export default function App() {
           <Route index element={<Home />} />
           <Route path="getting-started" element={<GettingStartedPage />} />
           <Route path="business" element={<RequireAccess company><Outlet /></RequireAccess>}>
-            <Route index element={<BusinessDashboard />} />
+            <Route index element={SHOW_OLD_SCREENS ? <BusinessDashboard /> : <Home />} />
             <Route path="clients" element={<ClientsPage />} />
             <Route path="tasks" element={<ServiceTasksPage />} />
             <Route path="clients/import" element={<RequireAccess permission="clients.import"><ClientImportPage /></RequireAccess>} />

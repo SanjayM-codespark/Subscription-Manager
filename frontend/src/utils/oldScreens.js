@@ -1,0 +1,3 @@
+// The screens of the first design (Client Services, Renewals, Renewal Calendar and their dashboard, payments and reports)
+// are hidden, not deleted: their addresses and records still work. Set to true to show them again.
+export const SHOW_OLD_SCREENS = false;

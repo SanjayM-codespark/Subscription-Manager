@@ -1,6 +1,7 @@
 import { ClientMoney } from '../clientMoney/ClientMoney.jsx';
 import { DependentsPanel } from './DependentsPanel.jsx';
 import { PortalAccess } from '../portal/PortalAccess.jsx';
+import { SHOW_OLD_SCREENS } from '../../utils/oldScreens.js';
 import { ClientDetailsFields, ClientFieldsModal, detailRows, detailsBody, detailsFrom } from './ClientDetails.jsx';
 import { DocumentsPanel } from '../clientDocuments/DocumentsPanel.jsx';
 import { Fragment, useState } from 'react';
@@ -47,16 +48,16 @@ export function ClientsPage() {
         </div>
         <DataTable caption="Clients" rows={state.data?.items} meta={state.data?.meta} loading={state.loading} error={state.error} onRetry={state.reload}
           filtered={filtered} onPage={list.setPage} onPageSize={list.setPageSize} sort={f.sort} order={f.order} onSort={list.setSort}
-          empty={<EmptyState icon="clients" title="No clients found" text={filtered ? 'Adjust the filters, or clear the search.' : 'Add your first client, then the services you sold them.'} action={add} />}
+          empty={<EmptyState icon="clients" title="No clients found" text={filtered ? 'Adjust the filters, or clear the search.' : 'Add your first client, then subscribe them to a service.'} action={add} />}
           columns={[
             { key: 'name', header: 'Client', sortKey: 'name', render: (c) => <><ClientLink id={c.id} name={<strong>{c.companyName}</strong>} /><div className="muted">{c.code}</div></> },
             { key: 'contact', header: 'Contact', render: (c) => <>{c.contactPerson}<div className="muted">{c.primaryEmail}</div></> },
             { key: 'phone', header: 'Phone', render: (c) => c.phone },
-            { key: 'svc', header: 'Services', sortKey: 'services', className: 'num', render: (c) => `${c.activeServices} active / ${c.services}` },
-            { key: 'next', header: 'Next expiry', sortKey: 'expiry', render: (c) => formatDate(c.nextExpiry) },
-            { key: 'over', header: 'Overdue', render: (c) => (c.overdue ? <Badge tone="danger" icon="error">{c.overdue}</Badge> : <span className="muted">0</span>) },
+            SHOW_OLD_SCREENS && { key: 'svc', header: 'Services', sortKey: 'services', className: 'num', render: (c) => `${c.activeServices} active / ${c.services}` },
+            SHOW_OLD_SCREENS && { key: 'next', header: 'Next expiry', sortKey: 'expiry', render: (c) => formatDate(c.nextExpiry) },
+            SHOW_OLD_SCREENS && { key: 'over', header: 'Overdue', render: (c) => (c.overdue ? <Badge tone="danger" icon="error">{c.overdue}</Badge> : <span className="muted">0</span>) },
             { key: 'st', header: 'Status', render: (c) => <Badge tone={STATUS_TONE[c.status]}>{c.status === 'active' ? 'Active' : 'Inactive'}</Badge> },
-            can('legacy.read') && { key: 'dash', header: 'Dashboard', render: (c) => <Link to={`${BASE}/clients/${c.id}/dashboard`} className="btn btn-secondary btn-sm" aria-label={`View ${c.companyName} dashboard`}><Icon name="dashboard" />View</Link> },
+            SHOW_OLD_SCREENS && can('legacy.read') && { key: 'dash', header: 'Dashboard', render: (c) => <Link to={`${BASE}/clients/${c.id}/dashboard`} className="btn btn-secondary btn-sm" aria-label={`View ${c.companyName} dashboard`}><Icon name="dashboard" />View</Link> },
           ].filter(Boolean)} />
       </Card>
     </>
@@ -206,11 +207,11 @@ export function ClientProfilePage() {
               <Badge tone={STATUS_TONE[c.status]}>{c.status === 'active' ? 'Active' : 'Inactive'}</Badge>
               {writable && <Link className="btn btn-secondary" to={`${BASE}/clients/${c.id}/edit`}><Icon name="edit" />Edit</Link>}
               {writable && <Button variant="secondary" icon={c.status === 'active' ? 'cancel' : 'confirm'} onClick={() => setConfirm(true)}>{c.status === 'active' ? 'Deactivate' : 'Activate'}</Button>}
-              {can('legacy.write') && c.status === 'active' && <Link className="btn btn-primary" to={`${BASE}/services/new?clientId=${c.id}`}><Icon name="add" />Add service</Link>}
+              {SHOW_OLD_SCREENS && can('legacy.write') && c.status === 'active' && <Link className="btn btn-primary" to={`${BASE}/services/new?clientId=${c.id}`}><Icon name="add" />Add service</Link>}
             </>
           )} />
         <Card pad={false}>
-          <Tabs label="Client sections" tabs={TABS.filter((t) => (can('legacy.read') || !['services', 'history', 'payments'].includes(t.value)) && (t.value !== 'money' || can('invoices.read')) && (t.value !== 'portal' || writable))} value={tab} onChange={setTab} />
+          <Tabs label="Client sections" tabs={TABS.filter((t) => ((SHOW_OLD_SCREENS && can('legacy.read')) || !['services', 'history', 'payments'].includes(t.value)) && (t.value !== 'money' || can('invoices.read')) && (t.value !== 'portal' || writable))} value={tab} onChange={setTab} />
           <div className="card-body">
             {tab === 'overview' && <Overview c={c} reload={state.reload} writable={writable} />}
             {tab === 'services' && <ClientServices c={c} />}
@@ -239,7 +240,7 @@ function Overview({ c, reload, writable }) {
   const dl = (rows) => <dl className="kv">{rows.filter(([, v]) => v).map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}</dl>;
   return (
     <div className="stack">
-      {can('legacy.read') && <div className="stats">
+      {SHOW_OLD_SCREENS && can('legacy.read') && <div className="stats">
         <div className="stat"><div className="stat-head"><Icon name="services" /><div className="label">Purchased services</div></div><div className="value">{s.totalServices}</div></div>
         <div className="stat"><div className="stat-head"><Icon name="success" /><div className="label">Active services</div></div><div className="value">{s.activeServices}</div></div>
         <div className="stat"><div className="stat-head"><Icon name="deadline" /><div className="label">Upcoming renewals</div></div><div className="value">{s.upcomingRenewals}</div></div>

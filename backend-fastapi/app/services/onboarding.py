@@ -25,9 +25,9 @@ DEFAULTS = {
         "company": [
             {"title": "Create your company workspace", "text": "Use the workspace switcher to create your company, then invite your team under Team.", "path": "/app/team"},
             {"title": "Add your clients", "text": "Under Clients add each company you sell to, with a contact person and email.", "path": "/app/business/clients"},
-            {"title": "Add the services you sold", "text": "Under Client Services add each service with its start and expiry date, amount and renewal period.", "path": "/app/business/services"},
-            {"title": "Work the renewal queue", "text": "Under Renewals see what is overdue or due soon; renew a service once the client has paid.", "path": "/app/business/renewals"},
-            {"title": "Set up reminders", "text": "Under Business Settings choose when clients and your own team are reminded.", "path": "/app/business/settings"},
+            {"title": "List what you sell", "text": "Under Service Catalogue add each service with its price and billing cycle.", "path": "/app/business/catalogue"},
+            {"title": "Subscribe your clients", "text": "Under Client Subscriptions choose the client, the service and the dates. Renew from the same place.", "path": "/app/business/subscriptions"},
+            {"title": "Set up reminders", "text": "Under Reminder Rules choose when clients and your own team are reminded.", "path": "/app/business/reminder-rules"},
         ],
     },
 }
