@@ -6,6 +6,10 @@ from app.database.session import pool, query, sqlstate
 from app.services.clients_common import log_activity
 
 
+# SQL for a service name as invoices and emails show it: "Tuition Class (Asha)". Needs the aliases v (service) and s (subscription).
+SERVICE_LABEL = "left(v.name || COALESCE(' (' || (SELECT dp.name FROM client_dependents dp WHERE dp.id = s.dependent_id) || ')', ''), 250)"
+
+
 def _client(ws, client_id) -> None:
     if not query("SELECT 1 FROM clients WHERE id = $1 AND workspace_id = $2", [client_id, ws.id]).rowcount:
         raise not_found("Client not found")

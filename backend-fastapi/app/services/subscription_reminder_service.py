@@ -20,6 +20,7 @@ from app.database.session import pool, query, sqlstate, with_tx
 from app.notifications.client_email_templates import format_amount, long_date, text_to_html
 from app.notifications.mailer import send_mail
 from app.services import email_content
+from app.services.client_dependent_service import SERVICE_LABEL
 from app.services import work_calendar_service as work_calendar
 from app.services.audit import audit
 from app.services.client_schedule import client_email_allowed, client_settings
@@ -161,7 +162,7 @@ def _document_values(doc: dict, company: str, today: str) -> dict:
 
 
 _TASK_SQL = """SELECT t.id, t.workspace_id, t.subscription_id, t.name, t.kind, t.status, t.due_date, t.checklist, s.client_id, s.status AS subscription_status,
-       c.company_name, c.contact_person, c.primary_email, c.status AS client_status, v.name AS service_name,
+       c.company_name, c.contact_person, c.primary_email, c.status AS client_status, """ + SERVICE_LABEL + """ AS service_name,
        u.email AS staff_email, u.full_name AS staff_name
   FROM service_tasks t JOIN client_subscriptions s ON s.id = t.subscription_id JOIN clients c ON c.id = s.client_id
   JOIN services v ON v.id = s.service_id
@@ -191,7 +192,7 @@ _RENEWED = ("EXISTS (SELECT 1 FROM client_subscriptions n WHERE n.renewed_from_i
             "AND (n.status <> 'cancelled' OR n.cancel_date > n.start_date))")
 
 _SUB_SQL = """SELECT s.id, s.workspace_id, s.client_id, s.status, s.seq_no, s.expiry_date, c.company_name, c.contact_person, c.primary_email,
-       c.status AS client_status, v.name AS service_name,
+       c.status AS client_status, """ + SERVICE_LABEL + """ AS service_name,
        COALESCE(s.renewal_rule_id, v.renewal_rule_id) AS renewal_rule_id, COALESCE(s.payment_rule_id, v.payment_rule_id) AS payment_rule_id
   FROM client_subscriptions s JOIN clients c ON c.id = s.client_id JOIN services v ON v.id = s.service_id"""
 

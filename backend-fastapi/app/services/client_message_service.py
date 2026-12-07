@@ -8,6 +8,7 @@ from __future__ import annotations
 from app.core.logging import logger
 from app.database.session import query, with_tx
 from app.notifications.client_email_templates import format_amount, long_date
+from app.services.client_dependent_service import SERVICE_LABEL
 from app.services import subscription_reminder_service as reminders
 from app.services.audit import audit
 from app.services.client_schedule import client_email_allowed, client_settings
@@ -58,7 +59,7 @@ def welcome(ws, user, client_id, choice=None) -> None:
 def subscription_event(ws, user, kind: str, subscription_id) -> None:
     """kind: 'activation' or 'cancellation'."""
     def run(db):
-        s = db.query("""SELECT s.*, v.name AS service_name FROM client_subscriptions s JOIN services v ON v.id = s.service_id
+        s = db.query(f"""SELECT s.*, {SERVICE_LABEL} AS service_name FROM client_subscriptions s JOIN services v ON v.id = s.service_id
                          WHERE s.id = $1 AND s.workspace_id = $2""", [subscription_id, ws.id]).rows[0]
         if kind == "activation" and s["status"] != "active":
             return

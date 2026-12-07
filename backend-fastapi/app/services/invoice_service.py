@@ -28,6 +28,7 @@ from app.services import billing_schedule_service as schedule
 from app.services import invoice_calc as calc
 from app.services import invoice_pdf
 from app.services.audit import audit
+from app.services.client_dependent_service import SERVICE_LABEL
 from app.services.clients_common import client_code, log_activity, service_code
 from app.utils.dates import add_days, add_months, diff_days, today_in
 from app.utils.pagination import like_pattern, page_rows
@@ -893,8 +894,8 @@ def ensure_for_billing_row(row_id, *, mode: Optional[str] = None, actor_id=None,
         if found:
             return found
         rows = db.query(
-            """SELECT b.*, s.client_id, s.seq_no AS subscription_no, s.quantity, s.unit_price, s.discount_amount, s.tax_rate,
-                      v.name AS service_name, cat.name AS category_name, w.timezone, s.status AS subscription_status
+            f"""SELECT b.*, s.client_id, s.seq_no AS subscription_no, s.quantity, s.unit_price, s.discount_amount, s.tax_rate,
+                      {SERVICE_LABEL} AS service_name, cat.name AS category_name, w.timezone, s.status AS subscription_status
                  FROM billing_schedules b JOIN client_subscriptions s ON s.id = b.subscription_id JOIN services v ON v.id = s.service_id
                  LEFT JOIN service_categories cat ON cat.id = v.category_id JOIN workspaces w ON w.id = b.workspace_id
                 WHERE b.id = $1 AND ($2::uuid IS NULL OR b.workspace_id = $2)""", [row_id, workspace_id]).rows
