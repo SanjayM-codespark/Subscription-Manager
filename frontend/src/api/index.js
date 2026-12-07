@@ -219,6 +219,13 @@ export const subscriptionDashboard = {
   get: (id) => http.get(`${ws(id)}/subscription-dashboard`).then(unwrap),
 };
 
+const flowReports = (id) => `${ws(id)}/subscription-reports`;
+export const subscriptionReports = {
+  catalog: (id) => http.get(flowReports(id)).then(unwrap),
+  run: (id, key, p) => http.get(`${flowReports(id)}/${key}`, { params: clean(p) }).then(unwrap),
+  file: (id, key, p) => http.get(`${flowReports(id)}/${key}`, { params: clean(p), responseType: 'blob' }).then((r) => r.data),
+};
+
 export const clientPayments = {
   list: (id, p) => http.get(`${ws(id)}/client-payments`, { params: clean(p) }).then(unwrapPage),
   open: (id, clientId) => http.get(`${ws(id)}/client-payments/open`, { params: { clientId } }).then(unwrap),

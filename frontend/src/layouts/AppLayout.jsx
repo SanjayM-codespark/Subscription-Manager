@@ -39,6 +39,7 @@ export function Sidebar({ open, onNavigate }) {
             {link('/app/business/reminder-rules', 'Reminder Rules', 'reminders')}
             {link('/app/business/payments', 'Payments', 'payments')}
             {link('/app/business/notifications', 'Notifications', 'notifications')}
+            {link('/app/business/subscription-reports', 'Subscription Reports', 'reports')}
             {link('/app/business/reports', 'Reports', 'reports')}
             {link('/app/business/categories', 'Service Categories', 'categories')}
             {link('/app/business/settings', 'Settings', 'settings')}

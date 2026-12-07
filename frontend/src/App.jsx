@@ -8,6 +8,7 @@ import { CheckoutSuccessPage, RegisterPage } from './features/billing/SignUp.jsx
 import { SubscriptionPage } from './features/billing/SubscriptionPage.jsx';
 import { DashboardPage } from './features/dashboard/DashboardPage.jsx';
 import { SubscriptionDashboardPage } from './features/insights/SubscriptionDashboardPage.jsx';
+import { SubscriptionReportsPage } from './features/flowReports/SubscriptionReportsPage.jsx';
 import { BusinessDashboard, ClientDashboardPage } from './features/clients/BusinessDashboard.jsx';
 import { GettingStartedPage } from './pages/GettingStarted.jsx';
 import { ClientFormPage, ClientProfilePage, ClientsPage } from './features/clients/ClientsPages.jsx';
@@ -91,6 +92,7 @@ export default function App() {
             <Route path="client-payments" element={<ClientPaymentsPage />} />
             <Route path="reminder-rules" element={<ReminderRulesPage />} />
             <Route path="subscription-dashboard" element={<SubscriptionDashboardPage />} />
+            <Route path="subscription-reports" element={<SubscriptionReportsPage />} />
             <Route path="invoices/settings" element={<InvoiceSettingsPage />} />
             <Route path="invoices/:invoiceId" element={<InvoiceDetailPage />} />
             <Route path="invoices/:invoiceId/edit" element={<RequireAccess permission="invoices.write"><InvoiceFormPage /></RequireAccess>} />
