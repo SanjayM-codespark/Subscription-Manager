@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { useAuth } from '../features/auth/AuthContext.jsx';
 import { auth as authApi, workspaces as wsApi } from '../api/index.js';
 import { formatDate } from '../utils/format.js';
-import { Button, Spinner } from '../components/common/ui.jsx';
+import { Badge, Button, Spinner } from '../components/common/ui.jsx';
 import { Icon } from '../components/common/Icon.jsx';
 import { useToast } from '../components/common/Toast.jsx';
 import { useOperator } from '../features/platform-admin/OperatorContext.jsx';
@@ -106,7 +106,7 @@ function WorkspaceSwitcher() {
 }
 
 /** Says when the workspace's subscription limits what can be done, and who can fix it. */
-function PlanBanner() {
+function PlanBanner({ onReadOnly }) {
   const { workspace } = useAuth();
   const [e, setE] = useState(null);
   const [tick, setTick] = useState(0);
@@ -122,7 +122,10 @@ function PlanBanner() {
     return () => { alive = false; };
   }, [workspace?.id, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   // the hidden personal workspace has no plan of its own, so its messages would only confuse
-  if (!e || (!SHOW_PERSONAL && workspace?.type === 'personal')) return null;
+  const hidden = !e || (!SHOW_PERSONAL && workspace?.type === 'personal');
+  const readOnly = !hidden && (e.mode === 'restricted' || e.mode === 'none');
+  useEffect(() => { onReadOnly?.(readOnly); }, [readOnly]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (hidden) return null;
   const trial = !!e.trial;
   const fix = e.youArePayer ? <Link className="btn btn-sm btn-primary" to="/app/subscription">{e.mode === 'none' ? 'Choose a plan' : trial ? 'Upgrade now' : 'Renew subscription'}</Link> : <span>Ask the workspace owner to renew it.</span>;
   if (trial && e.mode === 'restricted') {
@@ -149,6 +152,7 @@ function PlanBanner() {
 export function AppLayout() {
   const { user, logout, workspace, loading, refreshUser } = useAuth();
   const [open, setOpen] = useState(false);
+  const [readOnly, setReadOnly] = useState(false); // the plan has ended: the top bar says so while the user is typing
   const loc = useLocation();
   const toast = useToast();
   useEffect(() => setOpen(false), [loc.pathname]);
@@ -166,12 +170,13 @@ export function AppLayout() {
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <div className="main">
         {workspace?.status === 'suspended' && <div className="banner" role="alert"><span><Icon name="warning" />This workspace is suspended. Contact the platform administrator.</span></div>}
-        <PlanBanner />
+        <PlanBanner onReadOnly={setReadOnly} />
         <PendingInvitations />
         <header className="topbar">
           <Button variant="secondary" size="sm" className="menu-btn" onClick={() => setOpen((o) => !o)} aria-label="Toggle menu" aria-expanded={open}><Icon name="menu" /></Button>
           <strong className="hide-sm">{workspace && <Icon name={workspace.type === 'personal' ? 'user' : 'company'} />} {workspace ? (workspace.type === 'personal' ? (SHOW_PERSONAL ? 'Personal workspace' : '') : workspace.name) : ''}</strong>
           <div className="user-menu">
+            {readOnly && <Badge tone="danger" icon="lock">Read-only: changes cannot be saved</Badge>}
             <Bell />
             <span className="hide-sm muted">{user.fullName}</span>
             <Button variant="secondary" size="sm" icon="signout" onClick={logout}>Sign out</Button>

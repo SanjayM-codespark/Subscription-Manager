@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { startErrorScroll } from './utils/scrollToError.js';
 import { AppLayout, PlatformLayout } from './layouts/AppLayout.jsx';
 import { RequireAccess, RequireAuth, RequireOperator } from './routes/guards.jsx';
 import { Privacy, Terms } from './pages/public.jsx';
@@ -60,6 +62,7 @@ function WorkspaceKeyed({ children }) {
 }
 
 export default function App() {
+  useEffect(() => startErrorScroll(), []); // a form's error message is never left off-screen
   return (
     <Routes>
       <Route path="/" element={<Landing />} />
