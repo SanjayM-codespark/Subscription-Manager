@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { platform as api } from '../../api/index.js';
-import { apiError } from '../../api/client.js';
+import { API_ROOT, apiError } from '../../api/client.js';
 import { useAsync } from '../../hooks/useAsync.js';
 import { Async, Badge, Button, Card, Field } from '../../components/common/ui.jsx';
 import { useToast } from '../../components/common/Toast.jsx';
@@ -93,7 +93,7 @@ function LogoUpload({ logo, reload }) {
   const toast = useToast();
   const [busy, setBusy] = useState('');
   const maxKb = logo.maxKb ?? 500;
-  const src = logo.hasLogo ? `${import.meta.env.VITE_API_BASE_URL || ''}/api/v1/public/email-logo?v=${logo.version}` : '';
+  const src = logo.hasLogo ? `${API_ROOT}/api/v1/public/email-logo?v=${logo.version}` : '';
 
   const pick = async (e) => {
     const file = e.target.files?.[0];

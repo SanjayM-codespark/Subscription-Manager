@@ -1,5 +1,8 @@
 import axios from 'axios';
 
+// The API sits under the same path as the screens (for example /Subscription-Manager), unless another address is given.
+export const API_ROOT = import.meta.env.VITE_API_BASE_URL || (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
+
 // The session lives in an httpOnly cookie the browser manages; the CSRF token is kept only in memory.
 let csrfToken = '';
 export const setCsrf = (t) => { csrfToken = t || ''; };
@@ -8,7 +11,7 @@ let onUnauthorized = () => {};
 export const setUnauthorizedHandler = (fn) => { onUnauthorized = fn; };
 
 export const http = axios.create({
-  baseURL: `${import.meta.env.VITE_API_BASE_URL || ''}/api/v1`,
+  baseURL: `${API_ROOT}/api/v1`,
   withCredentials: true,
   timeout: 20000,
 });
@@ -51,7 +54,7 @@ export const setOperatorHandlers = ({ unauthorized, passwordChange }) => {
 };
 
 export const opHttp = axios.create({
-  baseURL: `${import.meta.env.VITE_API_BASE_URL || ''}/api/v1/platform-admin`,
+  baseURL: `${API_ROOT}/api/v1/platform-admin`,
   withCredentials: true,
   timeout: 20000,
 });
